@@ -665,10 +665,17 @@ function trendBox(){
     body.replaceChildren(el("p","","Loading…"));
     try{
       if(!trend.busy)trend.busy=(async()=>{
-        const r=await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status&chart=mostPopular&regionCode=IN&videoCategoryId=10&maxResults=25&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
-        if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
-        trend.items=j.items.filter(v=>v.status.embeddable).map(v=>({id:v.id,name:ytClean(v.snippet.title,v.snippet.channelTitle)[0],by:ytClean(v.snippet.title,v.snippet.channelTitle)[1],img:v.snippet.thumbnails.default.url,big:(v.snippet.thumbnails.medium||v.snippet.thumbnails.default).url}));
-        trend.at=Date.now();
+        let old=null;try{old=JSON.parse(localStorage.getItem("sur-trend3"))}catch(e){}
+        if(old&&Date.now()-old.at<864e5){trend.items=old.items;trend.at=Date.now();return}
+        const lists=await Promise.all(["Anuv Jain|Aditya Rikhari|Prateek Kuhad songs","Vishal Mishra|Jasleen Royal|Mitraz songs","Karan Aujla|AP Dhillon|Diljit Dosanjh|Talwiinder punjabi songs","Dhanda Nyoliwala|Masoom Sharma|Renuka Panwar haryanvi songs","famous indie hindi songs"].map(async q=>{
+          const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&regionCode=IN&maxResults=15&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
+          if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
+          return j.items.filter(v=>!/\bold\b|90s|jukebox|mashup|non.?stop|lofi|#shorts|status|telugu|tamil|kannada|malayalam|bhojpuri/i.test(v.snippet.title)).slice(0,8)}));
+        const seen=new Set(),out=[],txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent;
+        for(let i=0;i<8;i++)for(const l of lists){const v=l[i];if(!v||seen.has(v.id.videoId))continue;seen.add(v.id.videoId);
+          const [name,by]=ytClean(txt(v.snippet.title),txt(v.snippet.channelTitle)),t=v.snippet.thumbnails;out.push({id:v.id.videoId,name,by,img:t.default.url,big:(t.medium||t.default).url})}
+        trend.items=out;trend.at=Date.now();
+        try{localStorage.setItem("sur-trend3",JSON.stringify({at:trend.at,items:out}))}catch(e){}
       })().finally(()=>trend.busy=null);
       await trend.busy;show();
     }catch(e){body.replaceChildren(el("p","","Trending songs could not load. Check your internet."),el("button","chip","Try again",load))}
@@ -676,9 +683,10 @@ function trendBox(){
   if(trend.items.length&&Date.now()-trend.at<36e5)show();else load();
   return w;
 }
+const userName=()=>{try{const n=localStorage.getItem("sur-name");return n?" "+n:""}catch(e){return""}};
 function home(app){
   const hr=new Date().getHours(),hero=el("div","hero"),x=el("div");
-  x.append(el("b","",hr<12?"Good morning":hr<17?"Good afternoon":"Good evening"),el("p","",songs.length?songs.length+" songs ready to play":"Add your first songs"));
+  x.append(el("b","",(hr<12?"Good morning":hr<17?"Good afternoon":"Good evening")+userName()),el("p","",songs.length?"Listen from the heart ❤":"Add your first songs"));
   if(!songs.length)x.append(el("button","chip main","＋ Add from phone",addSongs));
   const disc=el("div","disc");disc.innerHTML=LOGO;hero.append(x,disc);
   const g=el("div","grid");
@@ -731,7 +739,8 @@ function settings(){
   if(!d.open)d.showModal();
   d.scrollTop=keep;
 }
-const LOGO='<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><circle cx="256" cy="256" r="256"/><path d="M160 214V299M208 161V352M256 118V395M304 171V341M352 219V293"/></svg>';
+const LOGO='<svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><circle cx="256" cy="256" r="256"/><path d="M160 214V299"/><path d="M208 161V352"/><path d="M256 118V395"/><path d="M304 171V341"/><path d="M352 219V293"/></svg>';
+setInterval(()=>document.body.classList.toggle("playing",document.body.classList.contains("ythas")||decks.some(d=>!d.paused)),250);
 function topBar(h,theme,timerBtn){
   h.className="top";
   const me=el("button","me","",()=>{genre=null;page=null;render();scrollTo(0,0)});me.innerHTML=LOGO;
@@ -1002,15 +1011,17 @@ let tok=get("sessionStorage","sur-tok"),exp=+get("sessionStorage","sur-exp");
 window.ytCid=()=>CID||get("localStorage","sur-cid");
 window.ytToken=()=>Date.now()<exp?tok:"";
 window.ytLogin=()=>{g("lg").hidden=false;g("lgc").hidden=!!window.ytCid()};
+const whoAmI=async()=>{try{const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+tok}}),j=await r.json(),n=j.given_name||(j.name||"").split(" ")[0];if(r.ok&&n){put("localStorage","sur-name",n);render()}}catch(e){}};
 const login=pr=>{const id=window.ytCid()||g("lgc").value.trim();
 if(!id.endsWith(".apps.googleusercontent.com"))return g("lgm").textContent="Paste a valid Client ID.";
 if(!window.google||!google.accounts)return g("lgm").textContent="Google did not load. Check your internet and tap again.";
 google.accounts.oauth2.initTokenClient({client_id:id,scope:"openid email profile",include_granted_scopes:false,
 callback:r=>{if(!r.access_token)return g("lgm").textContent="Login failed.";tok=r.access_token;exp=Date.now()+(r.expires_in-60)*1000;
-put("sessionStorage","sur-tok",tok);put("sessionStorage","sur-exp",exp);put("localStorage","sur-cid",id);g("lg").hidden=true},
+put("sessionStorage","sur-tok",tok);put("sessionStorage","sur-exp",exp);put("localStorage","sur-cid",id);g("lg").hidden=true;whoAmI()},
 error_callback:()=>g("lgm").textContent="The login window was closed. Please try again."}).requestAccessToken(pr?{prompt:pr}:{})};
 g("lgb").onclick=()=>login();g("lga").onclick=()=>login("select_account");
-g("lgs").onclick=()=>g("lg").hidden=true;
+g("lgs").onclick=()=>{put("localStorage","sur-name","");g("lg").hidden=true;render()};
+if(window.ytToken())whoAmI();
 if(!window.ytToken())window.ytLogin();})();
 </script>
 <style>
@@ -1055,9 +1066,9 @@ window.ytShrink=()=>{const m=document.getElementById("ym");if(!m)return false;if
 function mini(id,title,next){window.ytStop();endFade();decks.forEach(d=>d.pause());
 const m=document.createElement("div"),h=document.createElement("div"),t=document.createElement("span"),g=document.createElement("button"),x=document.createElement("button"),f=document.createElement("iframe");
 m.id="ym";h.className="yh";t.textContent=title||"YouTube";g.textContent="⤢";g.setAttribute("aria-label","Bigger or smaller video");
-g.onclick=()=>{if(m.classList.contains("small")){pinned=false;scrollTo(0,0);size(false)}else pin()};
+g.onclick=()=>{if(m.classList.contains("small")){pinned=false;cls.add("relview");scrollTo(0,0);size(false)}else pin()};
 x.textContent="✕";x.setAttribute("aria-label","Close video");x.onclick=window.ytStop;const add=plus("this video",()=>{const k=data.yt[id]||data.found.find(y=>y.k==="y"&&y.id===id)||{name:title||"YouTube video",by:"YouTube",img:"https://i.ytimg.com/vi/"+id+"/default.jpg"};addTo("yt:"+id,{name:k.name,by:k.by,img:k.img})});const ly=el("button","lyr","♪",()=>lyrics({m:{n:title||"YouTube video",by:"",lyrics:data.ytl[id]}},v=>data.ytl[id]=v));ly.setAttribute("aria-label","Lyrics");h.append(t,ly,add,g,x);
-f.allow="autoplay; encrypted-media; fullscreen";f.allowFullscreen=true;f.referrerPolicy="strict-origin-when-cross-origin";f.src="https://www.youtube.com/embed/"+id+"?autoplay=1&playsinline=1"+(next&&next.length?"&playlist="+next.join(","):"");
+f.allow="autoplay; encrypted-media; fullscreen";f.allowFullscreen=true;f.referrerPolicy="strict-origin-when-cross-origin";f.src="https://www.youtube.com/embed/"+id+"?autoplay=1&playsinline=1&enablejsapi=1"+(next&&next.length?"&playlist="+next.join(","):"");
 m.append(f,h);m.dataset.c=data.prefs.corner||"br";
 // a clear layer over the small video catches the finger (the YouTube frame itself would swallow it)
 const pad=document.createElement("div");pad.className="pad";pad.setAttribute("aria-label","Drag to move, tap to enlarge");m.append(pad);
@@ -1075,10 +1086,20 @@ pad.addEventListener("pointerup",e=>{if(!drag)return;const moved=drag.moved;drag
 pad.addEventListener("pointercancel",()=>{drag=null;noBin();m.style.transition=m.style.left=m.style.top=""});
 let sw=null;
 const reset=()=>{sw=null;m.style.transition=m.style.transform=m.style.transformOrigin=""};
-h.addEventListener("pointerdown",e=>{if(m.classList.contains("small")||e.target.closest("button"))return;sw={y:e.clientY,d:0};h.setPointerCapture(e.pointerId)});
-h.addEventListener("pointermove",e=>{if(!sw)return;sw.d=Math.max(0,e.clientY-sw.y);const k=Math.min(1,sw.d/300);m.style.transition="none";m.style.transformOrigin="100% 0";m.style.transform="translate("+(-10*k)+"px,"+sw.d+"px) scale("+(1-.45*k)+")"});
-h.addEventListener("pointerup",()=>{if(!sw)return;const d=sw.d;reset();if(d>80){m.dataset.c=data.prefs.corner="br";pin();save()}});
-h.addEventListener("pointercancel",reset);
+// swipe down on the title bar or the video itself; a tap on the video pauses or plays
+const sl=document.createElement("div");sl.className="sl";m.append(sl);
+let state=1;
+const tell=o=>f.contentWindow&&f.contentWindow.postMessage(JSON.stringify(o),"*");
+f.addEventListener("load",()=>tell({event:"listening"}));
+const heard=e=>{if(!m.isConnected)return removeEventListener("message",heard);if(e.source!==f.contentWindow)return;try{const d=JSON.parse(e.data);if(d.info&&d.info.playerState!==undefined)state=d.info.playerState}catch(x){}};
+addEventListener("message",heard);
+[h,sl].forEach(z=>{
+z.addEventListener("pointerdown",e=>{if(m.classList.contains("small")||e.target.closest("button"))return;sw={y:e.clientY,d:0};z.setPointerCapture(e.pointerId)});
+z.addEventListener("pointermove",e=>{if(!sw)return;sw.d=Math.max(0,e.clientY-sw.y);const k=Math.min(1,sw.d/300);m.style.transition="none";m.style.transformOrigin="100% 0";m.style.transform="translate("+(-10*k)+"px,"+sw.d+"px) scale("+(1-.45*k)+")"});
+z.addEventListener("pointerup",e=>{if(!sw)return;const d=sw.d,tap=Math.abs(e.clientY-sw.y)<8;reset();
+if(d>60){m.dataset.c=data.prefs.corner="br";pin();save()}
+else if(tap&&z===sl){const on=state===1||state===3;tell({event:"command",func:on?"pauseVideo":"playVideo",args:[]});state=on?2:1}});
+z.addEventListener("pointercancel",reset)});
 document.getElementById("mini").style.display="none";document.getElementById("full").hidden=true;document.body.append(m);
 pinned=false;cls.add("ythas");scrollTo(0,0);size(false);cls.add("relview");related(id,title||"")}
 // same kind of songs under the big video
@@ -1102,6 +1123,7 @@ for(const it of items){const vid=it.id.videoId,txt=v=>new DOMParser().parseFromS
 const r=el("button","yr","",()=>{remember({k:"y",id:vid,name,by:who,img});mini(vid,name)}),im=new Image(),t=el("span","",name);im.src=img;im.alt="";t.append(el("small","",who));r.append(im,t);
 const line=el("div","row");line.append(r,plus(name,()=>addTo("yt:"+vid,{name,by:who,img})));box.append(line)}}
 window.ytMini=mini;
+addEventListener("scroll",()=>{if(pinned||!cls.contains("relview"))return;if(scrollY>60)size(true);else if(scrollY<10)size(false)},{passive:true});
 window.ytSuggest=async(box,q)=>{const d=el("div");d.append(el("h2","","Suggested from YouTube"),el("p","","Loading…"));box.append(d);
 let items=relSaved["q:"+q];
 if(!items)try{const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=20&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();if(!r.ok)throw 0;items=relSaved["q:"+q]=j.items}
@@ -1162,7 +1184,7 @@ f.addEventListener("touchend",e=>{if(y!==null&&y-e.changedTouches[0].clientY>70)
 </script>
 <style>#sheet h3{margin:16px 0 2px;font-size:13px;color:var(--a)}
 #sheet .set{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:11px 0;text-align:left;font-size:17px}.acts{gap:8px!important}
-#rel .tools,#full .tools{display:none!important}body header.top .me{display:flex!important;align-items:center;gap:10px;width:auto!important;height:46px!important;color:#fff}body header.top .me .logo{width:46px;height:46px}body header.top .me{position:static!important;flex:1;min-width:0;margin-right:4px}body header.top .me .logo{flex:none}body.lite header.top .me{color:#111}#rel{display:none}.tools .pills,.tools .acts>:not(.keep),header .acts>:not(.keep),header>.main,header [aria-label="Settings"]{display:none!important}body header.top .me{transform:none!important}#rel .tools .pills,#rel .tools .me,#rel .tools .acts>:not(.keep){display:none!important}body.ythas:not(.ytsmall) #rel .tools{display:none}body header.top{display:flex!important;justify-content:flex-end;top:0!important;min-height:0}body header.top .pills,body header.top .acts>:not(.keep){display:none!important}body header.top .acts{display:flex!important;position:static!important;opacity:1!important;visibility:visible!important;transform:none!important}.tools{display:flex;flex-wrap:wrap;gap:10px;padding:12px 0}.tools .acts{display:flex;margin-left:auto}.tools .pills{width:100%;display:flex;overflow-x:auto}.tools .me{width:44px;height:44px;border:0;padding:0;background:none}body.relview #rel{display:block;padding:0 18px}body.relview #app{display:none}</style>
+#rel .tools,#full .tools{display:none!important}body header.top .me{display:flex!important;align-items:center;gap:10px;width:auto!important;height:46px!important;color:#fff}body header.top .me .logo{width:46px;height:46px}body header.top .me{position:static!important;flex:1;min-width:0;margin-right:4px}body header.top .me .logo{flex:none}body.lite header.top .me{color:#111}@keyframes eq{0%,100%{transform:scaleY(.45)}50%{transform:scaleY(1.3)}}body.playing .hero .logo path{transform-box:fill-box;transform-origin:center;animation:eq .8s ease-in-out infinite}body.playing .hero .logo path:nth-of-type(2){animation-delay:-.5s;animation-duration:.65s}body.playing .hero .logo path:nth-of-type(3){animation-delay:-.2s;animation-duration:.9s}body.playing .hero .logo path:nth-of-type(4){animation-delay:-.65s;animation-duration:.7s}body.playing .hero .logo path:nth-of-type(5){animation-delay:-.35s}.hero .disc,.hero .disc *:not(path),header.top .me,header.top .me .logo{animation:none!important;transform:none!important;rotate:none!important}#rel .row,#app .row:has(>.yr){margin:0!important;padding:0!important;border:0!important;min-height:0!important}#rel .row .yr,#app .row>.yr{padding:8.5px 0!important;margin:0!important}#rel .row>button:not(.yr),#app .row:has(>.yr)>button:not(.yr){height:52px;min-height:0;margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:0}#ym:not(.small) .yh{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;height:92px;box-sizing:border-box;padding:8px 14px 10px}#ym:not(.small) .yh span{grid-column:1/-1;font-weight:700;font-size:17px;line-height:28px;min-width:0}#ym:not(.small) .yh button{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;height:38px;margin:0;padding:0 4px;border:0;border-radius:19px;background:color-mix(in srgb,currentColor 13%,transparent);font-size:16px;white-space:nowrap}#ym:not(.small) .yh button::after{font-size:13px;font-weight:600}#ym:not(.small) .yh button:nth-of-type(1)::after{content:"Lyrics"}#ym:not(.small) .yh button:nth-of-type(2)::after{content:"Save"}#ym:not(.small) .yh button:nth-of-type(3)::after{content:"Mini"}#ym:not(.small) .yh button:nth-of-type(4)::after{content:"Close"}body.ytbig{padding-top:calc(max(220px,min(56.25vw,270px)) + 92px)!important}#ym .sl{position:absolute;left:0;right:0;top:56px;height:calc(max(220px,min(56.25vw,270px)) - 120px);touch-action:none}#ym.small .sl{display:none}#rel{display:none}.tools .pills,.tools .acts>:not(.keep),header .acts>:not(.keep),header>.main,header [aria-label="Settings"]{display:none!important}body header.top .me{transform:none!important}#rel .tools .pills,#rel .tools .me,#rel .tools .acts>:not(.keep){display:none!important}body.ythas:not(.ytsmall) #rel .tools{display:none}body header.top{display:flex!important;justify-content:flex-end;top:0!important;min-height:0}body header.top .pills,body header.top .acts>:not(.keep){display:none!important}body header.top .acts{display:flex!important;position:static!important;opacity:1!important;visibility:visible!important;transform:none!important}.tools{display:flex;flex-wrap:wrap;gap:10px;padding:12px 0}.tools .acts{display:flex;margin-left:auto}.tools .pills{width:100%;display:flex;overflow-x:auto}.tools .me{width:44px;height:44px;border:0;padding:0;background:none}body.relview #rel{display:block;padding:0 18px}body.relview #app{display:none}</style>
 <script>
 (()=>{const p=data.prefs;
 shuffle=!!p.shuffle;repeat=p.repeat||0;

@@ -724,6 +724,12 @@ function home(app){
   shelf("Up next",now?queue.slice(queue.indexOf(now)+1,queue.indexOf(now)+11):[]);
   const names=[...new Set(songs.map(s=>s.m.by))].filter(n=>n!=="Unknown singer");
   if(names.length){app.append(el("h2","","Your singers"),...names.map(n=>el("button","chip",n,()=>{query=n;tab="Search";render();scrollTo(0,0)})))}
+  // footer: privacy, YouTube terms and branding
+  const ft=el("footer","");ft.style.cssText="text-align:center;padding:32px 16px 24px;line-height:2.2";
+  ft.innerHTML='<img src="yt-logo.png" alt="Developed with YouTube" style="width:180px;max-width:60%" onerror="this.remove()"><br>'+
+    '<a href="privacy.html" style="color:inherit;text-decoration:underline">Privacy Policy</a><br>'+
+    '<span>By using Sur, you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">YouTube Terms of Service</a></span>';
+  app.append(ft);
 }
 function gear(){
   const b=el("button","act-btn","",settings);b.setAttribute("aria-label","Settings");

@@ -460,7 +460,14 @@ const cats=[["All Music","🎧","#d81b7a",()=>songs],
 ["Newly Added","✨","#00695c",()=>[...songs].sort((a,b)=>b.m.added-a.m.added)],
 ["Most Played","🔥","#c4511b",()=>songs.filter(s=>s.m.plays).sort((a,b)=>b.m.plays-a.m.plays)],
 ["Singers","🎤","#2846a8",null],
-["Surprise Me","🎲","#8a66ad",null]];
+["Surprise Me","🎲","#8a66ad",()=>songs.length?[songs[Math.floor(Math.random()*songs.length)]]:[]]];
+const catQuery=name=>{const singer=l=>[...new Set(l.map(s=>s.m.by).filter(Boolean))].slice(0,2).join(" ");
+  if(name==="All Music")return "latest hindi punjabi haryanvi songs";
+  if(name==="Liked Songs"){const a=singer(pick(data.lists.Liked));return a?a+" songs":"romantic hindi songs"}
+  if(name==="Newly Added")return "new songs this week india";
+  if(name==="Most Played"){const a=singer(cats[3][3]());return a?a+" hit songs":"most popular hindi songs"}
+  if(name==="Singers")return (singer(songs)||"Arijit Singh")+" songs";
+  const m=["romantic","sad","party","lofi","long drive","90s","punjabi","haryanvi"];return m[Math.floor(Math.random()*m.length)]+" songs"};
 const sameItem=(a,b)=>a.k===b.k&&a.v===b.v&&a.id===b.id&&a.q===b.q;
 function remember(x){data.found=[x,...data.found.filter(y=>!sameItem(x,y))].slice(0,30);save()}
 function recents(box){
@@ -488,20 +495,19 @@ function results(box){
   if(q||cat){
     if(!q)box.append(el("button","chip","← Back",()=>{cat=null;show()}),el("h2","",cat[0]));
     if(!q&&cat[0]==="Singers"){
-      box.append(...[...new Set(songs.map(s=>s.m.by))].map(n=>el("button","chip",n,()=>{query=n;render()})));return;
+      box.append(...[...new Set(songs.map(s=>s.m.by))].map(n=>el("button","chip",n,()=>{query=n;render()})));window.ytSuggest(box,catQuery(cat[0]));return;
     }
     const list=q?songs.filter(s=>(s.m.n+" "+s.m.by).toLowerCase().includes(q)):cat[3]();
     if(!list.length)box.append(el("p","",q?"No song matches. Try another name.":"Nothing here yet."));
     else box.append(playAll(list),...list.map(s=>{const r=row(s,list);if(q)r.querySelector(".go").addEventListener("click",()=>remember({k:"s",v:s.v}));return r}));
+    if(!q)window.ytSuggest(box,catQuery(cat[0]));
     return;
   }
   recents(box);
   const g=el("div","tiles");
   cats.forEach(c=>{
     const t=el("button","cat",c[0],()=>{
-      if(c[0]!=="Surprise Me"){cat=c;show()}
-      else if(songs.length)play(songs[Math.floor(Math.random()*songs.length)],songs);
-      else toast("Add a song first");
+      cat=c;show()
     });
     t.style.background=c[2];t.append(el("i","",c[1]));g.append(t);
   });
@@ -745,8 +751,18 @@ function topBar(h,theme,timerBtn){
   bw.setAttribute("aria-label","White or black background");
   acts.prepend(bw);
   h.append(me,acts,bar);
+  theme.classList.add("keep");bw.classList.add("keep");
   requestAnimationFrame(()=>{const a=bar.querySelector('[aria-pressed=true]');if(a)bar.scrollLeft=a.offsetLeft-bar.offsetLeft-60});
 }
+// all home options, shown on the music screens
+function toolBar(){
+  const h=el("header"),z=el("button","ic","",sleep),c=el("button","ic","",nextTheme),old=$("#app header.top");
+  c.textContent="💧";c.setAttribute("aria-label","Change theme");z.textContent="⏱";z.setAttribute("aria-label","Sleep timer");
+  if(old){const icons=old.querySelectorAll(".act-btn svg");if(icons.length>1){c.innerHTML=icons[0].outerHTML;z.innerHTML=icons[1].outerHTML}}
+  topBar(h,c,z);h.className="tools";
+  h.addEventListener("click",e=>{if(!e.target.closest(".pill,.me"))return;tab="Home";open=null;cat=null;query="";
+    document.body.classList.remove("relview");window.ytShrink();$("#full").hidden=true},true);
+  return h}
 function render(){
   document.body.classList.toggle("lite",data.prefs.mode?data.prefs.mode==="Light":tab==="Search");const app=$("#app"),pos=$(".all")?.scrollTop||0;app.replaceChildren();
   const h=el("header"),z=el("button","ic","",sleep),c=el("button","ic","",nextTheme);
@@ -1032,11 +1048,10 @@ body.lite .logo circle{fill:#111}body.lite .logo path{stroke:#fff}
 (()=>{let found={q:"",items:[],msg:""};
 let pinned=false;
 const cls=document.body.classList;
-window.ytStop=()=>{const m=document.getElementById("ym");if(!m)return;m.remove();cls.remove("ytbig","ytsmall","ythas");if(now)document.getElementById("mini").style.display="block"};
+window.ytStop=()=>{const m=document.getElementById("ym");if(!m)return;m.remove();cls.remove("ytbig","ytsmall","ythas","relview");if(now)document.getElementById("mini").style.display="block"};
 const size=small=>{const m=document.getElementById("ym");if(!m)return;m.classList.toggle("small",small);cls.toggle("ytbig",!pinned);cls.toggle("ytsmall",small)};
 const pin=()=>{if(!document.getElementById("ym"))return;pinned=true;size(true)};
-window.ytShrink=()=>{const m=document.getElementById("ym");if(!m||m.classList.contains("small"))return false;pin();return true};
-addEventListener("scroll",()=>{if(pinned)return;if(scrollY>60)size(true);else if(scrollY<10)size(false)},{passive:true});
+window.ytShrink=()=>{const m=document.getElementById("ym");if(!m)return false;if(m.classList.contains("small")){const had=cls.contains("relview");cls.remove("relview");return had}pin();return true};
 function mini(id,title,next){window.ytStop();endFade();decks.forEach(d=>d.pause());
 const m=document.createElement("div"),h=document.createElement("div"),t=document.createElement("span"),g=document.createElement("button"),x=document.createElement("button"),f=document.createElement("iframe");
 m.id="ym";h.className="yh";t.textContent=title||"YouTube";g.textContent="⤢";g.setAttribute("aria-label","Bigger or smaller video");
@@ -1065,9 +1080,38 @@ h.addEventListener("pointermove",e=>{if(!sw)return;sw.d=Math.max(0,e.clientY-sw.
 h.addEventListener("pointerup",()=>{if(!sw)return;const d=sw.d;reset();if(d>80){m.dataset.c=data.prefs.corner="br";pin();save()}});
 h.addEventListener("pointercancel",reset);
 document.getElementById("mini").style.display="none";document.getElementById("full").hidden=true;document.body.append(m);
-pinned=false;cls.add("ythas");scrollTo(0,0);size(false)}
+pinned=false;cls.add("ythas");scrollTo(0,0);size(false);cls.add("relview");related(id,title||"")}
+// same kind of songs under the big video
+const relSaved={};
+async function related(id,title){
+let box=document.getElementById("rel");if(!box){box=document.createElement("div");box.id="rel";document.getElementById("app").after(box)}
+box.dataset.id=id;box.replaceChildren(toolBar(),el("h2","","Related songs"));
+const note=m=>box.append(el("p","",m));
+const info=data.yt[id]||data.found.find(y=>y.k==="y"&&y.id===id),by=info&&info.by!=="YouTube"?info.by:"";
+const mood=(title.match(/long drive|lo-?fi|romantic|sad|party|dance|punjabi|haryanvi|bhojpuri|bhajan|ghazal|workout|90s|rap/gi)||[]).join(" ");
+const q=mood?mood+" songs":by?by+" songs":title.split(/[|(\[\-]/)[0].trim()+" similar songs";
+let items=relSaved[id];
+if(!items){note("Loading…");
+try{const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=20&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
+if(box.dataset.id!==id)return;
+if(!r.ok)throw 0;items=relSaved[id]=j.items.filter(i=>i.id.videoId!==id)}
+catch(e){if(box.dataset.id===id){box.lastChild.textContent="Related songs could not load.";box.append(el("button","chip","Try again",()=>related(id,title)))}return}
+box.lastChild.remove()}
+if(!items.length)note("No related songs found.");
+for(const it of items){const vid=it.id.videoId,txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent,[name,who]=ytClean(txt(it.snippet.title),txt(it.snippet.channelTitle)),img=it.snippet.thumbnails.default.url;
+const r=el("button","yr","",()=>{remember({k:"y",id:vid,name,by:who,img});mini(vid,name)}),im=new Image(),t=el("span","",name);im.src=img;im.alt="";t.append(el("small","",who));r.append(im,t);
+const line=el("div","row");line.append(r,plus(name,()=>addTo("yt:"+vid,{name,by:who,img})));box.append(line)}}
 window.ytMini=mini;
-document.querySelector("nav").addEventListener("click",pin);
+window.ytSuggest=async(box,q)=>{const d=el("div");d.append(el("h2","","Suggested from YouTube"),el("p","","Loading…"));box.append(d);
+let items=relSaved["q:"+q];
+if(!items)try{const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=20&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();if(!r.ok)throw 0;items=relSaved["q:"+q]=j.items}
+catch(e){d.lastChild.textContent="Suggestions could not load.";return}
+d.lastChild.remove();
+for(const it of items){const vid=it.id.videoId,txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent,[name,who]=ytClean(txt(it.snippet.title),txt(it.snippet.channelTitle)),img=it.snippet.thumbnails.default.url;
+const r=el("button","yr","",()=>{remember({k:"y",id:vid,name,by:who,img});mini(vid,name)}),im=new Image(),t=el("span","",name);im.src=img;im.alt="";t.append(el("small","",who));r.append(im,t);
+const line=el("div","row");line.append(r,plus(name,()=>addTo("yt:"+vid,{name,by:who,img})));d.append(line)}};
+new MutationObserver(()=>{const f=document.getElementById("full");if(f.hidden)return;const o=f.querySelector(".tools");if(!o)f.prepend(toolBar())}).observe(document.getElementById("full"),{attributes:true,attributeFilter:["hidden"]});
+document.querySelector("nav").addEventListener("click",()=>{cls.remove("relview");pin()});
 addEventListener("focusin",e=>{if(e.target.matches("input.search")&&scrollY>60)size(true)});
 decks.forEach(d=>d.addEventListener("play",window.ytStop));
 function draw(box){box.replaceChildren();const q=query.trim();if(!q)return;
@@ -1117,7 +1161,8 @@ f.addEventListener("touchend",e=>{if(y!==null&&y-e.changedTouches[0].clientY>70)
 })();
 </script>
 <style>#sheet h3{margin:16px 0 2px;font-size:13px;color:var(--a)}
-#sheet .set{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:11px 0;text-align:left;font-size:17px}.acts{gap:8px!important}</style>
+#sheet .set{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:11px 0;text-align:left;font-size:17px}.acts{gap:8px!important}
+#rel .tools,#full .tools{display:none!important}body header.top .me{display:flex!important;align-items:center;gap:10px;width:auto!important;height:46px!important;color:#fff}body header.top .me .logo{width:46px;height:46px}body header.top .me{position:static!important;flex:1;min-width:0;margin-right:4px}body header.top .me .logo{flex:none}body.lite header.top .me{color:#111}#rel{display:none}.tools .pills,.tools .acts>:not(.keep),header .acts>:not(.keep),header>.main,header [aria-label="Settings"]{display:none!important}body header.top .me{transform:none!important}#rel .tools .pills,#rel .tools .me,#rel .tools .acts>:not(.keep){display:none!important}body.ythas:not(.ytsmall) #rel .tools{display:none}body header.top{display:flex!important;justify-content:flex-end;top:0!important;min-height:0}body header.top .pills,body header.top .acts>:not(.keep){display:none!important}body header.top .acts{display:flex!important;position:static!important;opacity:1!important;visibility:visible!important;transform:none!important}.tools{display:flex;flex-wrap:wrap;gap:10px;padding:12px 0}.tools .acts{display:flex;margin-left:auto}.tools .pills{width:100%;display:flex;overflow-x:auto}.tools .me{width:44px;height:44px;border:0;padding:0;background:none}body.relview #rel{display:block;padding:0 18px}body.relview #app{display:none}</style>
 <script>
 (()=>{const p=data.prefs;
 shuffle=!!p.shuffle;repeat=p.repeat||0;

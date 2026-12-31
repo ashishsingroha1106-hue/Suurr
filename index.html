@@ -761,6 +761,11 @@ function topBar(h,theme,timerBtn){
   acts.prepend(bw);
   h.append(me,acts,bar);
   theme.classList.add("keep");bw.classList.add("keep");
+  const me2=el("button","act-btn keep","",()=>{const n=userName().trim();
+    if(n||window.ytToken())sheet(n?"Logged in as "+n:"Logged in",[["Log out",()=>window.surLogout()]]);
+    else sheet("Account",[["Log in",()=>window.ytLogin()]])});
+  me2.setAttribute("aria-label","Account");me2.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.500-6 8-6s8 2 8 6"/></svg>';
+  acts.append(me2);
   requestAnimationFrame(()=>{const a=bar.querySelector('[aria-pressed=true]');if(a)bar.scrollLeft=a.offsetLeft-bar.offsetLeft-60});
 }
 // all home options, shown on the music screens
@@ -1012,6 +1017,8 @@ window.ytCid=()=>CID||get("localStorage","sur-cid");
 window.ytToken=()=>Date.now()<exp?tok:"";
 window.ytLogin=()=>{g("lg").hidden=false;g("lgc").hidden=!!window.ytCid()};
 const whoAmI=async()=>{try{const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+tok}}),j=await r.json(),n=j.given_name||(j.name||"").split(" ")[0];if(r.ok&&n){put("localStorage","sur-name",n);render()}}catch(e){}};
+window.surLogout=()=>{tok="";exp=0;try{sessionStorage.removeItem("sur-tok");sessionStorage.removeItem("sur-exp");localStorage.removeItem("sur-name")}catch(e){}
+g("lgm").textContent="";render();window.ytLogin()};
 const login=pr=>{const id=window.ytCid()||g("lgc").value.trim();
 if(!id.endsWith(".apps.googleusercontent.com"))return g("lgm").textContent="Paste a valid Client ID.";
 if(!window.google||!google.accounts)return g("lgm").textContent="Google did not load. Check your internet and tap again.";

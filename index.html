@@ -172,6 +172,8 @@ header.top .pills{transition:none;margin:60px 0 0 calc(var(--p,0)*60px)}
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="sur-logo.png">
 <style>#ytk{display:none}</style>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+<style>.yr small::before,.yt2 small::before{content:"Song • "}.hero b{font-family:"Playfair Display",Georgia,serif!important;font-weight:600!important}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -307,7 +309,7 @@ function plus(name,fn){const b=el("button","ic","＋",fn);b.setAttribute("aria-l
 function ytRow(id,list){
   const x=data.yt[id],r=el("div","row"),g=el("button","go","",()=>window.ytMini(id,x.name,list.slice(list.indexOf(id)+1))),t=el("span","",ytClean(x.name,x.by)[0]),pic=el("span","art","▶");
   if(x.img){pic.textContent="";pic.style.background="url("+JSON.stringify(x.img)+") center/cover"}
-  t.append(el("small","",ytClean(x.name,x.by)[1]));g.append(pic,t);
+  t.append(el("small","","Song • "+ytClean(x.name,x.by)[1]));g.append(pic,t);
   r.append(g,el("button","ic","✕",()=>toggle(open,"yt:"+id)));r.lastChild.setAttribute("aria-label","Remove "+x.name);return r;
 }
 function newList(then){
@@ -423,7 +425,7 @@ function remove(s){
 }
 function row(s,list){
   const r=el("div","row"+(s===now?" now":"")),g=el("button","go","",()=>play(s,list)),t=el("span","",s.m.n);
-  t.append(el("small","",s.m.by+", played "+s.m.plays+"×"));g.append(art(el("span","art","♫"),s),t);
+  t.append(el("small","","Song • "+s.m.by+", played "+s.m.plays+"×"));g.append(art(el("span","art","♫"),s),t);
   r.append(g,plus(s.m.n,()=>addTo(s.v)),el("button","ic","⋮",()=>menu(s)));return r;
 }
 function playAll(list){
@@ -478,7 +480,7 @@ function recents(box){
     const r=el("div","row"),g=el("button","go"),t=el("span"),pic=el("span","art",x.k==="q"?"🔍":"♫"),s=x.k==="s"&&find(x.v);
     let name,sub;
     if(s){name=s.m.n;sub="Song • "+s.m.by;art(pic,s);g.onclick=()=>{remember(x);play(s,songs)}}
-    else if(x.k==="y"){name=x.name;sub="YouTube • "+x.by;if(x.img){pic.textContent="";pic.style.background="url("+JSON.stringify(x.img)+") center/cover"}g.onclick=()=>{remember(x);window.ytMini(x.id,x.name)}}
+    else if(x.k==="y"){name=x.name;sub="Song • "+x.by;if(x.img){pic.textContent="";pic.style.background="url("+JSON.stringify(x.img)+") center/cover"}g.onclick=()=>{remember(x);window.ytMini(x.id,x.name)}}
     else{name=x.q;sub="Search";g.onclick=()=>{remember(x);query=x.q;render()}}
     t.append(name,el("small","",sub));g.append(pic,t);r.append(g);
     if(s){r.append(plus(name,()=>addTo(s.v)))}
@@ -604,7 +606,7 @@ function setPage(app,pg=page,here=()=>page===pg){
     if(ids.length)box.append(el("h2","","From YouTube"),el("button","chip main","▶ Play all",()=>window.ytMini(ids[0],set.items[0].name,ids.slice(1,50))));
     set.items.forEach((x,i)=>{
       const r=el("div","row"),b=el("button","go","",()=>window.ytMini(x.id,x.name,ids.slice(i+1,i+50))),pic=el("span","art"),t=el("span","",x.name);
-      pic.style.background="url("+JSON.stringify(x.img)+") center/cover";t.append(el("small","",x.by));b.append(pic,t);
+      pic.style.background="url("+JSON.stringify(x.img)+") center/cover";t.append(el("small","","Song • "+x.by));b.append(pic,t);
       r.append(b,plus(x.name,()=>addTo("yt:"+x.id,{name:x.name,by:x.by,img:x.img})));box.append(r);
     });
     if(set.busy)box.append(el("p","","Loading…"));
@@ -627,7 +629,24 @@ function setPage(app,pg=page,here=()=>page===pg){
   requestAnimationFrame(()=>{draw();if(!set.items.length&&!set.busy&&!set.err&&!set.done)more()});
 }
 // short song name and artist out of a long YouTube title
+// show the singer (not the upload channel) under each song
+const SINGERS="Aditya Rikhari,Arijit Singh,Anuv Jain,Prateek Kuhad,Vishal Mishra,Jasleen Royal,Mitraz,Karan Aujla,AP Dhillon,Diljit Dosanjh,Talwiinder,Dhanda Nyoliwala,Masoom Sharma,Renuka Panwar,Shreya Ghoshal,Neha Kakkar,Jubin Nautiyal,Atif Aslam,KK,Sonu Nigam,Kumar Sanu,Udit Narayan,Alka Yagnik,Lata Mangeshkar,Kishore Kumar,Mohit Chauhan,B Praak,Darshan Raval,Armaan Malik,Sachet Tandon,Parampara Tandon,Stebin Ben,Sunidhi Chauhan,Badshah,Yo Yo Honey Singh,Guru Randhawa,Sidhu Moose Wala,Shubh,Faheem Abdullah,Sachin-Jigar,Rahat Fateh Ali Khan".split(",");
 function ytClean(title,channel){
+  const [name,by]=ytCleanBase(title,channel);
+  const norm=s=>" "+String(s||"").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim()+" ";
+  const list=[...new Set([...SINGERS,...((typeof data==="object"&&data.singers)||[])])];
+  const all=norm(title)+"|"+norm(channel);
+  const found=list.filter(n=>norm(n).trim()&&all.includes(norm(n))).slice(0,3);
+  if(!found.length)return[name,by];
+  const isSinger=s=>found.some(n=>norm(n)===norm(s));
+  let song=name;
+  if(isSinger(name)){
+    const other=String(title).replace(/\([^)]*\)|\[[^\]]*\]/g," ").split(/\s*(?:\||｜|\/\/|:|\s[-–—]\s)\s*/).map(x=>x.trim()).find(x=>x&&!isSinger(x));
+    if(other)song=ytCleanBase(other,"")[0];
+  }
+  return[song,found.join(", ")];
+}
+function ytCleanBase(title,channel){
   const flat=s=>s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,"");
   const ch=(channel||"").replace(/\s*-\s*Topic$/i,"").replace(/VEVO$/i,"").replace(/\s+official\b/gi,"").trim()||channel||"";
   const junk=/\b(official|music video|video song|full video|full song|full audio|lyrical|lyrics?|lyric video|visuali[sz]er|audio|video|4k|hd|latest|new)\b/gi;
@@ -665,7 +684,7 @@ function trendBox(){
     body.replaceChildren(el("p","","Loading…"));
     try{
       if(!trend.busy)trend.busy=(async()=>{
-        let old=null;try{old=JSON.parse(localStorage.getItem("sur-trend3"))}catch(e){}
+        let old=null;try{old=JSON.parse(localStorage.getItem("sur-trend4"))}catch(e){}
         if(old&&Date.now()-old.at<864e5){trend.items=old.items;trend.at=Date.now();return}
         const lists=await Promise.all(["Anuv Jain|Aditya Rikhari|Prateek Kuhad songs","Vishal Mishra|Jasleen Royal|Mitraz songs","Karan Aujla|AP Dhillon|Diljit Dosanjh|Talwiinder punjabi songs","Dhanda Nyoliwala|Masoom Sharma|Renuka Panwar haryanvi songs","famous indie hindi songs"].map(async q=>{
           const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&regionCode=IN&maxResults=15&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
@@ -675,7 +694,7 @@ function trendBox(){
         for(let i=0;i<8;i++)for(const l of lists){const v=l[i];if(!v||seen.has(v.id.videoId))continue;seen.add(v.id.videoId);
           const [name,by]=ytClean(txt(v.snippet.title),txt(v.snippet.channelTitle)),t=v.snippet.thumbnails;out.push({id:v.id.videoId,name,by,img:t.default.url,big:(t.medium||t.default).url})}
         trend.items=out;trend.at=Date.now();
-        try{localStorage.setItem("sur-trend3",JSON.stringify({at:trend.at,items:out}))}catch(e){}
+        try{localStorage.setItem("sur-trend4",JSON.stringify({at:trend.at,items:out}))}catch(e){}
       })().finally(()=>trend.busy=null);
       await trend.busy;show();
     }catch(e){body.replaceChildren(el("p","","Trending songs could not load. Check your internet."),el("button","chip","Try again",load))}

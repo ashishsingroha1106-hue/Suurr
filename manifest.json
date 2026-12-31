@@ -1,2 +1,2 @@
-{"name":"Sur","short_name":"Sur","start_url":"./sur2.html","scope":"./","display":"standalone","background_color":"#000000","theme_color":"#000000",
+{"name":"Sur","short_name":"Sur","start_url":"./","scope":"./","display":"standalone","background_color":"#000000","theme_color":"#000000",
 "icons":[{"src":"sur-logo.png","sizes":"512x512","type":"image/png"}]}

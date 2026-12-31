@@ -215,31 +215,70 @@ header.top .pills{transition:none;margin:60px 0 0 calc(var(--p,0)*60px)}
 const $=s=>document.querySelector(s),decks=[new Audio(),new Audio()];
 let au=decks[0],fading=0,fadeOn=false;
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
-const old=get("sur",{});
+const ACC=(()=>{try{const u=localStorage.getItem("sur-user")||"",o=localStorage.getItem("sur-owner")||"";return u&&u!==o?":"+u:""}catch(e){return""}})();
+const old=get("sur"+ACC,{});
 const data={meta:old.meta||{},lists:old.lists||{Liked:[]},recent:old.recent||[],last:old.last||null,theme:old.theme||0,gone:old.gone||false,prefs:old.prefs||{},found:old.found||[],yt:old.yt||{},singers:old.singers||["Arijit Singh","Diljit Dosanjh","Karan Aujla","Shreya Ghoshal","AP Dhillon","Dhanda Nyoliwala","Masoom Sharma","Atif Aslam"],ytl:old.ytl||{},photos:old.photos||{}};
 for(const n in data.lists)data.lists[n]=data.lists[n].filter(v=>v.startsWith("local:")||v.startsWith("yt:"));
 data.lists.Liked=data.lists.Liked||[];
 data.recent=data.recent.filter(v=>v.startsWith("local:"));
 try{["sur-key","sur-art","sur-big"].forEach(k=>localStorage.removeItem(k))}catch(e){}
-const save=()=>{try{localStorage.setItem("sur",JSON.stringify(data))}catch(e){toast("Could not save")}};
+const save=()=>{try{localStorage.setItem("sur"+ACC,JSON.stringify(data))}catch(e){toast("Could not save")}};
 let songs=[],tab="Home",open=null,query="",sort="name",now=null,queue=[],shuffle=false,repeat=0,timer,stopAfter=false,tt,resume=0;
 
 function el(tag,cls,text,fn){const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;if(fn)e.onclick=fn;return e}
 function toast(m){$("#toast").textContent=m;clearTimeout(tt);tt=setTimeout(()=>$("#toast").textContent="",2500)}
 function sheet(title,opts){
   const d=$("#sheet");
+  d.className="";
   d.replaceChildren(el("h2","",title),...opts.map(([t,fn])=>el("button","opt",t,()=>{d.close();fn()})),el("button","opt","Close",()=>d.close()));
   if(!d.open)d.showModal();
+}
+// account menu and profile
+function who(){
+  let n=userName().trim(),m="";try{m=localStorage.getItem("sur-user")||""}catch(e){}
+  const on=!!(n||window.ytToken());
+  return{on,n:n||(on?"Sur user":"Guest"),m:on&&m.includes("@")?m:""};
+}
+function panel(cls,nodes){const d=$("#sheet");d.className=cls;d.replaceChildren(...nodes);if(!d.open)d.showModal();d.scrollTop=0}
+function meHead(){
+  const u=who(),h=el("div","mehead"),t=el("div");
+  t.append(el("b","",u.n),el("small","",u.m||(u.on?"Log in again to see email":"Not logged in")));
+  h.append(el("span","meav",[...u.n][0].toUpperCase()),t);return h;
+}
+const meRow=(label,fn,value)=>{const b=el("button","set","",()=>{$("#sheet").close();fn()});b.append(el("span","",label),el("small","",value||""));return b};
+const goList=n=>{tab="Library";open=n;page=null;render();scrollTo(0,0)};
+function account(){
+  const u=who();
+  panel("drawer",[meHead(),meRow("View profile",profile),meRow("＋ Add account",()=>window.ytLogin()),meRow("Listening stats",stats),meRow("Recents",recentList),meRow("Settings",settings),
+    meRow(u.on?"Log out":"Log in",()=>u.on?window.surLogout():window.ytLogin()),meRow("Close",()=>{})]);
+}
+function profile(){
+  panel("profile",[meRow("← Back",account),meHead(),el("h3","","Playlists"),
+    ...Object.keys(data.lists).map(n=>meRow(n,()=>goList(n),pick(data.lists[n]).length+ytIds(n).length+" songs"))]);
+}
+function stats(){
+  const top=[...songs].filter(s=>s.m.plays).sort((a,b)=>b.m.plays-a.m.plays),by={};
+  songs.forEach(x=>by[x.m.by]=(by[x.m.by]||0)+x.m.plays);
+  const singer=Object.keys(by).sort((a,b)=>by[b]-by[a])[0];
+  panel("drawer",[meRow("← Back",account),el("h2","","Listening stats"),el("p","","Total plays: "+songs.reduce((n,x)=>n+x.m.plays,0)),
+    el("p","","Top singer: "+(top.length?singer:"Not decided yet")),el("h3","","Top songs"),
+    ...(top.length?top.slice(0,5).map(s=>meRow(s.m.n,()=>play(s,songs),s.m.plays+" plays")):[el("small","","Play a song to see stats")])]);
+}
+function recentList(){
+  const list=pick(data.recent);
+  panel("drawer",[meRow("← Back",account),el("h2","","Recents"),
+    ...(list.length?list.map(s=>meRow(s.m.n,()=>play(s,list),s.m.by)):[el("small","","Nothing played from your phone yet")])]);
 }
 function ask(title,value,done){
   const d=$("#sheet"),i=el("input");i.value=value;i.setAttribute("aria-label",title);
   const ok=()=>{const v=i.value.trim();if(!v)return;d.close();done(v)};
   i.onkeydown=e=>{if(e.key==="Enter")ok()};
+  d.className="";
   d.replaceChildren(el("h2","",title),i,el("button","chip main","Save",ok),el("button","chip","Close",()=>d.close()));
   if(!d.open)d.showModal();i.focus();
 }
 
-const idb=new Promise((ok,no)=>{const r=indexedDB.open("sur",1);r.onupgradeneeded=()=>r.result.createObjectStore("songs");r.onsuccess=()=>ok(r.result);r.onerror=no});
+const idb=new Promise((ok,no)=>{const r=indexedDB.open("sur"+ACC,1);r.onupgradeneeded=()=>r.result.createObjectStore("songs");r.onsuccess=()=>ok(r.result);r.onerror=no});
 function addLocal(f){
   const v="local:"+f.name;if(songs.some(s=>s.v===v))return;
   const m=data.meta[v]||(data.meta[v]={n:f.name.replace(/\.[^.]+$/,"").replace(/_+From_.*$/,"").replace(/_/g," "),by:"Unknown singer",plays:0,added:Date.now()});
@@ -739,6 +778,7 @@ function settings(){
   const d=$("#sheet"),p=data.prefs,keep=d.open?d.scrollTop:0;
   const item=(label,value,fn,stay=true)=>{const b=el("button","set","",()=>{if(!stay)d.close();fn();if(stay){save();settings()}});b.append(el("span","",label),el("small","",value));return b};
   const onOff=v=>v?"On":"Off",pressed=id=>$(id).getAttribute("aria-pressed")==="true";
+  d.className="";
   d.replaceChildren(el("h2","","Settings"),
     el("h3","","Playback"),
     item("Shuffle",onOff(shuffle),()=>{$("#sh").click();p.shuffle=shuffle}),
@@ -786,9 +826,7 @@ function topBar(h,theme,timerBtn){
   acts.prepend(bw);
   h.append(me,acts,bar);
   theme.classList.add("keep");bw.classList.add("keep");
-  const me2=el("button","act-btn keep","",()=>{const n=userName().trim();
-    if(n||window.ytToken())sheet(n?"Logged in as "+n:"Logged in",[["Log out",()=>window.surLogout()]]);
-    else sheet("Account",[["Log in",()=>window.ytLogin()]])});
+  const me2=el("button","act-btn keep","",account);
   me2.setAttribute("aria-label","Account");me2.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.500-6 8-6s8 2 8 6"/></svg>';
   me2.classList.add("acc");{const n=userName().trim();if(n)me2.textContent=[...n][0].toUpperCase()}
   acts.append(me2);
@@ -1045,7 +1083,8 @@ window.ytLogin=()=>{g("lg").hidden=false;g("lgc").hidden=!!window.ytCid()};
 const MEC=["#1ed760","#ffb020","#ff5c8a","#38bdf8","#a78bfa","#ff7a45","#facc15"];
 const meColor=next=>{let i=0;try{i=+localStorage.getItem("sur-mec")||0;if(next)localStorage.setItem("sur-mec",++i)}catch(e){}document.documentElement.style.setProperty("--me",MEC[i%MEC.length])};
 meColor();
-const whoAmI=async()=>{try{const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+tok}}),j=await r.json(),n=j.given_name||(j.name||"").split(" ")[0];if(r.ok&&n){put("localStorage","sur-name",n);render()}}catch(e){}};
+const whoAmI=async()=>{try{const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+tok}}),j=await r.json(),n=j.given_name||(j.name||"").split(" ")[0];if(r.ok&&n){put("localStorage","sur-name",n);render()}if(r.ok&&j.email)useAccount(j.email.toLowerCase())}catch(e){}};
+const useAccount=u=>{try{if(!localStorage.getItem("sur-owner")&&u!=="guest")localStorage.setItem("sur-owner",u);const was=localStorage.getItem("sur-user")||"";if(was===u)return;localStorage.setItem("sur-user",u);const o=localStorage.getItem("sur-owner")||"";if((was&&was!==o?was:"")!==(u!==o?u:""))location.reload()}catch(e){}};
 window.surLogout=()=>{tok="";exp=0;try{sessionStorage.removeItem("sur-tok");sessionStorage.removeItem("sur-exp");localStorage.removeItem("sur-name")}catch(e){}
 g("lgm").textContent="";render();window.ytLogin()};
 const login=pr=>{const id=window.ytCid()||g("lgc").value.trim();
@@ -1056,7 +1095,7 @@ callback:r=>{if(!r.access_token)return g("lgm").textContent="Login failed.";tok=
 put("sessionStorage","sur-tok",tok);put("sessionStorage","sur-exp",exp);put("localStorage","sur-cid",id);g("lg").hidden=true;meColor(true);whoAmI()},
 error_callback:()=>g("lgm").textContent="The login window was closed. Please try again."}).requestAccessToken(pr?{prompt:pr}:{})};
 g("lgb").onclick=()=>login();g("lga").onclick=()=>login("select_account");
-g("lgs").onclick=()=>{put("localStorage","sur-name","");g("lg").hidden=true;render()};
+g("lgs").onclick=()=>{put("localStorage","sur-name","");g("lg").hidden=true;render();if(localStorage.getItem("sur-user"))useAccount("guest")};
 if(window.ytToken())whoAmI();
 if(!window.ytToken())window.ytLogin();})();
 </script>
@@ -1237,4 +1276,16 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 <style>.singers{margin-bottom:14px}.singer{flex:0 0 76px;padding:0;text-align:center}.singer span{display:grid;place-items:center;width:68px;height:68px;margin:0 auto 4px;border-radius:50%;font-size:30px;border:2px solid #fff;box-shadow:0 2px 8px #0005}
 .singer small{line-height:1.2;font-size:12px}</style>
 <style>.shead{display:flex;align-items:center;justify-content:space-between;gap:8px}</style>
+<style>
+#sheet.drawer,#sheet.profile{margin:0;height:100%;max-height:100%;border-radius:0;padding:calc(20px + env(safe-area-inset-top)) 20px 24px}
+#sheet.drawer{width:min(88%,380px)}
+#sheet.profile{width:100%;max-width:480px;margin:0 auto}
+#sheet.drawer::before,#sheet.profile::before{display:none}
+#sheet .mehead{display:flex;align-items:center;gap:14px;padding:8px 0 18px;margin-bottom:8px;border-bottom:1px solid #444}
+#sheet .mehead div{min-width:0;flex:1}
+#sheet .mehead b{display:block;font-size:22px}
+#sheet .mehead small{display:block;overflow-wrap:anywhere;user-select:text}
+#sheet .meav{flex:none;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--me,#e8a598);color:#111;font-size:30px;font-weight:800}
+#sheet.profile .meav{width:96px;height:96px;font-size:44px}
+</style>
 </body></html>

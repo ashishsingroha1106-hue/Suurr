@@ -305,9 +305,9 @@ function addTo(v,meta){
 }
 function plus(name,fn){const b=el("button","ic","＋",fn);b.setAttribute("aria-label","Add "+name+" to a playlist");return b}
 function ytRow(id,list){
-  const x=data.yt[id],r=el("div","row"),g=el("button","go","",()=>window.ytMini(id,x.name,list.slice(list.indexOf(id)+1))),t=el("span","",x.name),pic=el("span","art","▶");
+  const x=data.yt[id],r=el("div","row"),g=el("button","go","",()=>window.ytMini(id,x.name,list.slice(list.indexOf(id)+1))),t=el("span","",ytClean(x.name,x.by)[0]),pic=el("span","art","▶");
   if(x.img){pic.textContent="";pic.style.background="url("+JSON.stringify(x.img)+") center/cover"}
-  t.append(el("small","","YouTube • "+x.by));g.append(pic,t);
+  t.append(el("small","",ytClean(x.name,x.by)[1]));g.append(pic,t);
   r.append(g,el("button","ic","✕",()=>toggle(open,"yt:"+id)));r.lastChild.setAttribute("aria-label","Remove "+x.name);return r;
 }
 function newList(then){
@@ -611,7 +611,7 @@ function setPage(app,pg=page,here=()=>page===pg){
       const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=50&regionCode=IN&q="+encodeURIComponent(pg.q)+(set.next?"&pageToken="+set.next:"")+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
       if(!r.ok)throw new Error("Search failed: "+((j.error&&j.error.message)||r.status));
       const txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent,seen=new Set(set.items.map(x=>x.id));
-      set.items.push(...j.items.filter(v=>!seen.has(v.id.videoId)).map(v=>({id:v.id.videoId,name:txt(v.snippet.title),by:txt(v.snippet.channelTitle),img:v.snippet.thumbnails.default.url})));
+      set.items.push(...j.items.filter(v=>!seen.has(v.id.videoId)).map(v=>({id:v.id.videoId,name:ytClean(txt(v.snippet.title),txt(v.snippet.channelTitle))[0],by:ytClean(txt(v.snippet.title),txt(v.snippet.channelTitle))[1],img:v.snippet.thumbnails.default.url})));
       set.next=j.nextPageToken||"";set.done=!set.next;
     }catch(e){set.err=e.message.startsWith("Search failed")?e.message:"Check your internet connection."}
     set.busy=false;
@@ -619,6 +619,27 @@ function setPage(app,pg=page,here=()=>page===pg){
     if(here())render();
   };
   requestAnimationFrame(()=>{draw();if(!set.items.length&&!set.busy&&!set.err&&!set.done)more()});
+}
+// short song name and artist out of a long YouTube title
+function ytClean(title,channel){
+  const flat=s=>s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,"");
+  const ch=(channel||"").replace(/\s*-\s*Topic$/i,"").replace(/VEVO$/i,"").replace(/\s+official\b/gi,"").trim()||channel||"";
+  const junk=/\b(official|music video|video song|full video|full song|full audio|lyrical|lyrics?|lyric video|visuali[sz]er|audio|video|4k|hd|latest|new)\b/gi;
+  const tidy=s=>s.replace(junk," ").replace(/\b(prod\.?|produced)\s.*$/i,"").replace(/\s(ft\.?|feat\.?|with\s+@)\s*.*$/i,"").replace(/\smusic$/i,"").replace(/#\S+/g," ").replace(/[\p{Extended_Pictographic}\uFE0F]/gu,"").replace(/@/g,"").replace(/\s+/g," ").replace(/^[\s\-–—:,.&]+|[\s\-–—:,&]+$/g,"").trim();
+  const bare=(title||"").replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g," ");
+  const parts=bare.split(/\s*(?:\||｜|\/\/)\s*/).map(tidy).filter(Boolean);
+  let name=parts[0]||title,by="";
+  const known=[ch,...(typeof data==="object"&&data.singers||[])].filter(Boolean).map(flat).filter(x=>x.length>2);
+  const isArtist=s=>known.some(k=>flat(s).includes(k));
+  const dash=name.split(/\s+[-–—]\s+|:\s+/).map(tidy).filter(Boolean);
+  if(dash.length>1){
+    if(isArtist(dash[0])&&!isArtist(dash[1])){by=dash[0];name=dash[1]}
+    else{name=dash[0];by=dash[1]}
+  }
+  if(!by)by=parts.slice(1).find(isArtist)||ch;
+  // drop the artist's own name from the end of the song name
+  if(by&&name.length>by.length&&name.toLowerCase().endsWith(by.toLowerCase()))name=tidy(name.slice(0,-by.length))||name;
+  return [name,by];
 }
 function trendBox(){
   const w=el("div"),body=el("div"),who=el("div","cards singers");w.id="trend";
@@ -640,7 +661,7 @@ function trendBox(){
       if(!trend.busy)trend.busy=(async()=>{
         const r=await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status&chart=mostPopular&regionCode=IN&videoCategoryId=10&maxResults=25&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
         if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
-        trend.items=j.items.filter(v=>v.status.embeddable).map(v=>({id:v.id,name:v.snippet.title,by:v.snippet.channelTitle,img:v.snippet.thumbnails.default.url,big:(v.snippet.thumbnails.medium||v.snippet.thumbnails.default).url}));
+        trend.items=j.items.filter(v=>v.status.embeddable).map(v=>({id:v.id,name:ytClean(v.snippet.title,v.snippet.channelTitle)[0],by:ytClean(v.snippet.title,v.snippet.channelTitle)[1],img:v.snippet.thumbnails.default.url,big:(v.snippet.thumbnails.medium||v.snippet.thumbnails.default).url}));
         trend.at=Date.now();
       })().finally(()=>trend.busy=null);
       await trend.busy;show();
@@ -699,7 +720,7 @@ function settings(){
     item("Reset play counts","",()=>sheet("Reset all play counts?",[["Yes, reset",()=>{songs.forEach(x=>x.m.plays=0);save();render();toast("Play counts reset")}]]),false),
     el("h3","","Account"),
     item("Google login","",()=>window.ytLogin(),false),
-    el("small","","Sur version 24"),
+    el("small","","Sur version 25"),
     el("button","opt","Close",()=>d.close()));
   if(!d.open)d.showModal();
   d.scrollTop=keep;
@@ -875,7 +896,7 @@ function addBuiltin(){
     const m=data.meta[v];if(fresh)m.by=(INFO[f]||["Arijit Singh"])[0];if(m.type===undefined)m.type=(INFO[f]||[0,"Hindi"])[1];
   });
 }
-paint();render();toast("Sur version 24");
+paint();render();toast("Sur version 25");
 idb.then(db=>{const r=db.transaction("songs").objectStore("songs").getAll();r.onsuccess=()=>{
   addBuiltin();r.result.filter(f=>!songs.some(x=>x.v==="local:"+f.name)).forEach(addLocal);save();
   const s=data.last&&find(data.last.v);
@@ -939,7 +960,7 @@ msg("Searching…");g("ytl").replaceChildren();
 try{const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=15&q="+encodeURIComponent(q)+(tk?"":"&key="+encodeURIComponent(k)),tk?{headers:{Authorization:"Bearer "+tk}}:{}),j=await r.json();
 if(!r.ok)return msg("Search failed: "+((j.error&&j.error.message)||r.status));
 msg(j.items.length?"":"No results found.");
-for(const it of j.items){const b=document.createElement("button"),i=new Image(),t=document.createElement("span");i.src=it.snippet.thumbnails.default.url;i.alt="";t.textContent=new DOMParser().parseFromString(it.snippet.title,"text/html").body.textContent;b.append(i,t);b.onclick=()=>playYT(it.id.videoId,t.textContent);g("ytl").append(b)}}
+for(const it of j.items){const b=document.createElement("button"),i=new Image(),t=document.createElement("span");i.src=it.snippet.thumbnails.default.url;i.alt="";const dec=v=>new DOMParser().parseFromString(v,"text/html").body.textContent,[nm,by]=ytClean(dec(it.snippet.title),dec(it.snippet.channelTitle)),sm=document.createElement("small");t.textContent=nm;sm.textContent=by;t.append(sm);t.className="yt2";b.append(i,t);b.onclick=()=>playYT(it.id.videoId,nm);g("ytl").append(b)}}
 catch(e){msg("Check your internet connection.")}}
 g("ytgo").onclick=go;g("ytq").onkeydown=e=>{if(e.key==="Enter")go()};})();
 </script>
@@ -1002,6 +1023,9 @@ header.top .bw{font-size:26px;line-height:1}
 header.top .me,.hero .disc{background:none!important;border:0!important;box-shadow:none!important;text-shadow:none!important;padding:0}
 .logo{display:block;width:100%;height:100%}.logo circle{fill:#fff}.logo path{fill:none;stroke:#111;stroke-width:27;stroke-linecap:round}
 body.lite .logo circle{fill:#111}body.lite .logo path{stroke:#fff}
+.yr>span,.yt2,#app .go>span:not(.art){flex:1;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yr small,.yt2 small,#app .go small{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcard .card>div,.tcard .card>small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .yr{flex:1;min-width:0}
 .yr{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:7px 0}.yr img{width:52px;height:52px;object-fit:cover;border-radius:12px;flex:none}</style>
 <script>
@@ -1053,8 +1077,8 @@ const h=document.createElement("h2");h.textContent="From YouTube";box.append(h);
 if(found.msg){const p=document.createElement("p");p.textContent=found.msg;box.append(p)}
 for(const it of found.items){const r=document.createElement("button"),im=new Image(),t=document.createElement("span"),c=document.createElement("small");
 r.className="yr";im.src=it.snippet.thumbnails.default.url;im.alt="";
-const txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent,name=txt(it.snippet.title);
-t.textContent=name;c.textContent=txt(it.snippet.channelTitle);t.append(c);r.append(im,t);const line=document.createElement("div");line.className="row";line.append(r,plus(name,()=>addTo("yt:"+it.id.videoId,{name,by:txt(it.snippet.channelTitle),img:it.snippet.thumbnails.default.url})));r.onclick=()=>{remember({k:"y",id:it.id.videoId,name,by:txt(it.snippet.channelTitle),img:it.snippet.thumbnails.default.url});mini(it.id.videoId,name)};box.append(line)}}
+const txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent,[name,by]=ytClean(txt(it.snippet.title),txt(it.snippet.channelTitle));
+t.textContent=name;c.textContent=by;t.append(c);r.append(im,t);const line=document.createElement("div");line.className="row";line.append(r,plus(name,()=>addTo("yt:"+it.id.videoId,{name,by,img:it.snippet.thumbnails.default.url})));r.onclick=()=>{remember({k:"y",id:it.id.videoId,name,by,img:it.snippet.thumbnails.default.url});mini(it.id.videoId,name)};box.append(line)}}
 let wait=0;window.ytAuto=box=>{clearTimeout(wait);if(data.prefs.noAuto)return;const q=query.trim();if(q.length<3||found.q===q)return;wait=setTimeout(()=>{if(box.isConnected&&query.trim()===q)window.ytInline(box,true)},900)};
 const linkId=q=>(q.match(/(?:youtu\.be\/|[?&]v=|shorts\/|embed\/)([\w-]{11})/)||[])[1];
 window.ytInline=async(box,run)=>{draw(box);const q=query.trim();if(!run||!q)return;

@@ -1144,7 +1144,7 @@ g("ytgo").onclick=go;g("ytq").onkeydown=e=>{if(e.key==="Enter")go()};})();
 <button id="lgb" class="lgp"><img src="google.png" alt="" width="24" height="24" style="vertical-align:middle;margin-right:10px" onerror="this.remove()">Continue with Google</button>
 <button id="lga">Log in with another account</button>
 <button id="lgs">Guest account</button>
-<p id="lgm" role="status"></p><small style="color:#999">Version 16</small></div>
+<p id="lgm" role="status"></p><small style="color:#999">Version 17</small></div>
 <style>#lg{position:fixed;inset:0;z-index:50;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:24px 24px calc(28px + env(safe-area-inset-bottom));background:#fcfcfc;color:#111;text-align:center}
 #lg[hidden]{display:none}
 .lgh{margin:auto 0;padding:24px 0}.lgh h2{font-size:40px;margin:20px 0 0}
@@ -1165,19 +1165,20 @@ const meColor=next=>{let i=0;try{i=+localStorage.getItem("sur-mec")||0;if(next)l
 meColor();
 const whoAmI=async()=>{try{const r=await fetch("https://www.googleapis.com/oauth2/v3/userinfo",{headers:{Authorization:"Bearer "+tok}}),j=await r.json(),n=j.given_name||(j.name||"").split(" ")[0];if(r.ok&&n){put("localStorage","sur-name",n);render()}if(r.ok&&j.email)useAccount(j.email.toLowerCase())}catch(e){}};
 const useAccount=u=>{try{if(!localStorage.getItem("sur-owner")&&u!=="guest")localStorage.setItem("sur-owner",u);const was=localStorage.getItem("sur-user")||"";if(was===u)return;localStorage.setItem("sur-user",u);const o=localStorage.getItem("sur-owner")||"";if((was&&was!==o?was:"")!==(u!==o?u:""))location.reload()}catch(e){}};
-window.surLogout=()=>{tok="";exp=0;try{sessionStorage.removeItem("sur-tok");sessionStorage.removeItem("sur-exp");localStorage.removeItem("sur-name")}catch(e){}
+window.surLogout=()=>{tok="";exp=0;put("localStorage","sur-in","0");try{sessionStorage.removeItem("sur-tok");sessionStorage.removeItem("sur-exp");localStorage.removeItem("sur-name")}catch(e){}
 g("lgm").textContent="";render();window.ytLogin()};
 const login=pr=>{const id=window.ytCid()||g("lgc").value.trim();
 if(!id.endsWith(".apps.googleusercontent.com"))return g("lgm").textContent="Paste a valid Client ID.";
 if(!window.google||!google.accounts)return g("lgm").textContent="Google did not load. Check your internet and tap again.";
 google.accounts.oauth2.initTokenClient({client_id:id,scope:"openid email profile",include_granted_scopes:false,
 callback:r=>{if(!r.access_token)return g("lgm").textContent="Login failed.";tok=r.access_token;exp=Date.now()+(r.expires_in-60)*1000;
-put("sessionStorage","sur-tok",tok);put("sessionStorage","sur-exp",exp);put("localStorage","sur-cid",id);g("lg").hidden=true;meColor(true);whoAmI()},
+put("sessionStorage","sur-tok",tok);put("sessionStorage","sur-exp",exp);put("localStorage","sur-cid",id);g("lg").hidden=true;put("localStorage","sur-in","1");meColor(true);whoAmI()},
 error_callback:()=>g("lgm").textContent="The login window was closed. Please try again."}).requestAccessToken(pr?{prompt:pr}:{})};
 g("lgb").onclick=()=>login();g("lga").onclick=()=>login("select_account");
-g("lgs").onclick=()=>{put("localStorage","sur-name","");g("lg").hidden=true;render();if(localStorage.getItem("sur-user"))useAccount("guest")};
+g("lgs").onclick=()=>{put("localStorage","sur-name","");put("localStorage","sur-in","1");g("lg").hidden=true;render();if(localStorage.getItem("sur-user"))useAccount("guest")};
 if(window.ytToken())whoAmI();
-if(!window.ytToken())window.ytLogin();})();
+// stay logged in across refreshes: only ask on first run or after Log out
+const inn=get("localStorage","sur-in");if(inn==="0"||(!inn&&!window.ytToken()&&!get("localStorage","sur-name")&&!get("localStorage","sur-user")))window.ytLogin();})();
 </script>
 <style>
 #ym{position:fixed;z-index:6;top:0;left:max(0px,calc(50% - 240px));width:min(100%,480px);background:#fff;color:#0f0f0f;overflow:hidden;box-shadow:0 2px 10px #0003;transition:top .35s ease,left .35s ease,width .35s ease,border-radius .35s}

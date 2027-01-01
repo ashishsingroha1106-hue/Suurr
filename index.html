@@ -760,6 +760,7 @@ async function singerSongs(name){
 }
 function songCards(box,items){
   const c=el("div","cards"),ids=items.map(x=>x.id);
+  items.forEach(x=>(window.ytNames=window.ytNames||{})[x.id]=x.name);
   items.forEach((x,i)=>{
     const card=el("div","tcard"),b=el("button","card","",()=>{remember({k:"y",id:x.id,name:x.name,by:x.by,img:x.img});window.ytMini(x.id,x.name,ids.slice(i+1))}),img=new Image();
     img.src=x.big;img.alt="";b.append(img,el("div","",x.name),el("small","",x.by));
@@ -1222,7 +1223,7 @@ const m=document.createElement("div"),h=document.createElement("div"),t=document
 m.id="ym";h.className="yh";t.textContent=title||"YouTube";g.textContent="⤢";g.setAttribute("aria-label","Bigger or smaller video");
 g.onclick=()=>{if(m.classList.contains("small")){pinned=false;cls.add("relview");scrollTo(0,0);size(false)}else pin()};
 x.textContent="✕";x.setAttribute("aria-label","Close video");x.onclick=window.ytStop;const add=plus("this video",()=>{const k=data.yt[id]||data.found.find(y=>y.k==="y"&&y.id===id)||{name:title||"YouTube video",by:"YouTube",img:"https://i.ytimg.com/vi/"+id+"/default.jpg"};addTo("yt:"+id,{name:k.name,by:k.by,img:k.img})});const v="yt:"+id,lk=el("button","lyr","",()=>{const on=data.lists.Liked.includes(v);if(on)data.lists.Liked=data.lists.Liked.filter(y=>y!==v);else{const k=data.yt[id]||data.found.find(y=>y.k==="y"&&y.id===id)||{name:title||"YouTube video",by:"YouTube",img:"https://i.ytimg.com/vi/"+id+"/default.jpg"};data.yt[id]={name:k.name,by:k.by,img:k.img};data.lists.Liked.push(v)}save();heart();render();toast(on?"Removed from Liked":"Added to Liked")}),heart=()=>{const on=data.lists.Liked.includes(v);lk.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style="flex:none;fill:'+(on?"#ff3366":"none")+';stroke:'+(on?"#ff3366":"currentColor")+';stroke-width:2;stroke-linejoin:round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';lk.setAttribute("aria-label",on?"Remove from Liked":"Like");lk.setAttribute("aria-pressed",on)};heart();h.append(t,lk,add,g,x);
-f.allow="autoplay; encrypted-media; fullscreen";f.allowFullscreen=true;f.referrerPolicy="strict-origin-when-cross-origin";f.src="https://www.youtube.com/embed/"+id+"?autoplay=1&playsinline=1&enablejsapi=1"+(next&&next.length?"&playlist="+next.join(","):"");
+f.allow="autoplay; encrypted-media; fullscreen";f.allowFullscreen=true;f.referrerPolicy="strict-origin-when-cross-origin";f.src="https://www.youtube.com/embed/"+id+"?autoplay=1&playsinline=1&enablejsapi=1";
 m.append(f,h);m.dataset.c=data.prefs.corner||"br";
 // a clear layer over the small video catches the finger (the YouTube frame itself would swallow it)
 const pad=document.createElement("div");pad.className="pad";pad.setAttribute("aria-label","Drag to move, tap to enlarge");m.append(pad);
@@ -1244,14 +1245,19 @@ const reset=()=>{sw=null;m.style.transition=m.style.transform=m.style.transformO
 const sl=document.createElement("div");sl.className="sl";m.append(sl);
 let state=1;
 const tell=o=>f.contentWindow&&f.contentWindow.postMessage(JSON.stringify(o),"*");
-f.addEventListener("load",()=>tell({event:"listening"}));
-const heard=e=>{if(!m.isConnected)return removeEventListener("message",heard);if(e.source!==f.contentWindow)return;try{const d=JSON.parse(e.data);if(d.info&&d.info.playerState!==undefined)state=d.info.playerState}catch(x){}};
+f.addEventListener("load",()=>{tell({event:"listening"});tell({event:"command",func:"addEventListener",args:["onError"]})});
+let moved=false;
+const heard=e=>{if(!m.isConnected)return removeEventListener("message",heard);if(e.source!==f.contentWindow)return;try{const d=JSON.parse(e.data),i=d.info;
+if(d.event==="onError"){toast("Ye gaana app ke andar nahi chal sakta");if(!m.querySelector(".yerr")){const l=el("a","yerr","YouTube me kholo ›");l.href="https://www.youtube.com/watch?v="+id;l.target="_blank";l.rel="noopener";l.style.cssText="position:absolute;left:8px;top:8px;z-index:4;background:#fff;color:#111;padding:8px 14px;border-radius:20px;text-decoration:none";m.append(l)}return}
+if(i&&i.videoData&&i.videoData.title&&(!title||title==="YouTube video"))t.textContent=i.videoData.title;
+if(i&&i.playerState!==undefined){state=i.playerState;
+if(state===0&&!moved&&next&&next.length){moved=true;const n=next[0],k=(window.ytNames||{})[n]||(data.yt[n]||{}).name||(data.found.find(y=>y.id===n)||{}).name||"YouTube video",was=m.classList.contains("small");mini(n,k,next.slice(1));if(was){window.ytShrink();window.ytShrink()}}}}catch(x){}};
 addEventListener("message",heard);
-[].forEach(z=>{
+[sl].forEach(z=>{
 z.addEventListener("pointerdown",e=>{if(m.classList.contains("small")||e.target.closest("button"))return;sw={y:e.clientY,d:0};z.setPointerCapture(e.pointerId)});
 z.addEventListener("pointermove",e=>{if(!sw)return;sw.d=Math.max(0,e.clientY-sw.y);const k=Math.min(1,sw.d/300);m.style.transition="none";m.style.transformOrigin="100% 0";m.style.transform="translate("+(-10*k)+"px,"+sw.d+"px) scale("+(1-.45*k)+")"});
 z.addEventListener("pointerup",e=>{if(!sw)return;const d=sw.d,tap=Math.abs(e.clientY-sw.y)<8;reset();
-if(d>60){m.dataset.c=data.prefs.corner="br";pin();save()}
+if(d>60){m.dataset.c=data.prefs.corner||"br";pin()}
 else if(tap&&z===sl){sl.style.pointerEvents="none";toast("Tap again for video buttons");setTimeout(()=>sl.style.pointerEvents="",6000)}});
 z.addEventListener("pointercancel",reset)});
 document.getElementById("mini").style.display="none";document.getElementById("full").hidden=true;document.body.append(m);
@@ -1369,7 +1375,7 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 </style>
 <style>body{overflow-x:clip}footer{z-index:6!important}html,body{touch-action:pan-y pinch-zoom}html{overflow-x:clip}#sheet.drawer[open]{animation:drin .3s cubic-bezier(.2,.8,.2,1)}@keyframes drin{from{translate:-100% 0}}</style>
 <script>document.getElementById("sheet").addEventListener("close",e=>{e.target.style.animation=""})</script>
-<style>#ym .sl{display:none}#ym:not(.small) .yh{touch-action:auto;cursor:auto}</style>
+<style>#ym .sl{position:absolute;top:0;left:0;width:60%;height:90px;touch-action:none;z-index:2}#ym.small .sl{display:none}#ym:not(.small) .yh{touch-action:auto;cursor:auto}</style>
 <script>
 // scrolling down under the big video makes it small
 addEventListener("scroll",()=>{const m=document.getElementById("ym");if(!m||m.classList.contains("small")||document.fullscreenElement||scrollY<40)return;window.ytShrink();scrollTo(0,0)},{passive:true});

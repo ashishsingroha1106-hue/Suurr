@@ -779,7 +779,7 @@ function trendBox(){
     const mine=++turn;w.dataset.slot=slotNow();
     songCards(body,window10(trend.items,PER));
     const t=taste();
-    if(!t.plays){sug.replaceChildren(el("p","","Play a few songs and your recommendations will appear here."));return}
+    if(!t.plays){const top=new Set(window10(trend.items,PER).map(x=>x.id));sugShown=window10(trend.items.filter(x=>!top.has(x.id)),PER);songCards(sug,sugShown);return}
     const own=(await Promise.all(t.artists.map(singerSongs))).flat();
     if(mine!==turn)return;
     const heardIds=new Set(data.taste.map(x=>x.id)),top=new Set(window10(trend.items,PER).map(x=>x.id));
@@ -1375,11 +1375,8 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 </style>
 <style>body{overflow-x:clip}footer{z-index:6!important}html,body{touch-action:pan-y pinch-zoom}html{overflow-x:clip}#sheet.drawer[open]{animation:drin .3s cubic-bezier(.2,.8,.2,1)}@keyframes drin{from{translate:-100% 0}}</style>
 <script>document.getElementById("sheet").addEventListener("close",e=>{e.target.style.animation=""})</script>
-<style>#ym .sl{position:absolute;top:0;left:0;width:60%;height:90px;touch-action:none;z-index:2}#ym.small .sl{display:none}#ym:not(.small) .yh{touch-action:auto;cursor:auto}</style>
-<script>
-// scrolling down under the big video makes it small
-addEventListener("scroll",()=>{const m=document.getElementById("ym");if(!m||m.classList.contains("small")||document.fullscreenElement||scrollY<40)return;window.ytShrink();scrollTo(0,0)},{passive:true});
-</script>
+<style>#ym .sl{position:absolute;top:0;left:0;width:100%;height:max(220px,min(56.25vw,270px));touch-action:none;z-index:2}#ym.small .sl{display:none}#ym:not(.small) .yh{touch-action:auto;cursor:auto}</style>
+
 
 <script>
 (()=>{const d=document.getElementById("sheet");let x,y,dx=0,mode=0,t0=0;

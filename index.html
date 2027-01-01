@@ -217,7 +217,7 @@ let au=decks[0],fading=0,fadeOn=false;
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const ACC=(()=>{try{const u=localStorage.getItem("sur-user")||"",o=localStorage.getItem("sur-owner")||"";return u&&u!==o?":"+u:""}catch(e){return""}})();
 const old=get("sur"+ACC,{});
-const data={meta:old.meta||{},lists:old.lists||{Liked:[]},recent:old.recent||[],last:old.last||null,theme:old.theme||0,gone:old.gone||false,prefs:old.prefs||{},found:old.found||[],yt:old.yt||{},singers:old.singers||["Arijit Singh","Diljit Dosanjh","Karan Aujla","Shreya Ghoshal","AP Dhillon","Dhanda Nyoliwala","Masoom Sharma","Atif Aslam"],ytl:old.ytl||{},photos:old.photos||{}};
+const data={meta:old.meta||{},lists:old.lists||{Liked:[]},recent:old.recent||[],last:old.last||null,theme:old.theme||0,gone:old.gone||false,prefs:old.prefs||{},found:old.found||[],taste:old.taste||[],yt:old.yt||{},singers:old.singers||["Arijit Singh","Diljit Dosanjh","Karan Aujla","Shreya Ghoshal","AP Dhillon","Dhanda Nyoliwala","Masoom Sharma","Atif Aslam"],ytl:old.ytl||{},photos:old.photos||{}};
 for(const n in data.lists)data.lists[n]=data.lists[n].filter(v=>v.startsWith("local:")||v.startsWith("yt:"));
 data.lists.Liked=data.lists.Liked||[];
 data.recent=data.recent.filter(v=>v.startsWith("local:"));
@@ -469,7 +469,7 @@ function row(s,list){
 }
 function playAll(list){
   const b=el("div");
-  b.append(el("button","chip main","▶ Play all",()=>{shuffle=false;play(list[0],list)}),el("button","chip","🔀 Shuffle all",()=>{shuffle=true;play(list[Math.floor(Math.random()*list.length)],list)}));
+  b.append(el("button","chip main","▶ Play all",()=>{shuffle=false;play(list[0],list)}),el("button","chip","Shuffle all",()=>{shuffle=true;play(list[Math.floor(Math.random()*list.length)],list)}));
   return b;
 }
 function sleep(){
@@ -705,42 +705,102 @@ function ytCleanBase(title,channel){
   if(by&&name.length>by.length&&name.toLowerCase().endsWith(by.toLowerCase()))name=tidy(name.slice(0,-by.length))||name;
   return [name,by];
 }
+/* Trending: one big pool is fetched once a day (saves YouTube quota), a new set is shown every 10 minutes */
+const SLOT=6e5,PER=24,YTK="AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8";
+const slotNow=()=>Math.floor(Date.now()/SLOT);
+const LANGS={punjabi:"Karan Aujla,AP Dhillon,Diljit Dosanjh,Talwiinder,Shubh,Sidhu Moose Wala,Guru Randhawa,B Praak,Yo Yo Honey Singh",haryanvi:"Dhanda Nyoliwala,Masoom Sharma,Renuka Panwar",indie:"Anuv Jain,Aditya Rikhari,Prateek Kuhad,Mitraz"};
+const langOf=(text,fallback)=>{const t=String(text).toLowerCase();for(const k in LANGS)if(t.includes(k)||LANGS[k].toLowerCase().split(",").some(n=>t.includes(n)))return k;return fallback||"hindi"};
+function mixed(list,seed){const a=list.slice();let s=seed%233280||1;for(let i=a.length-1;i>0;i--){s=(s*9301+49297)%233280;const j=Math.floor(s/233280*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function window10(list,size){
+  if(list.length<=size)return mixed(list,slotNow());
+  const n=Math.floor(list.length/size),slot=slotNow();
+  return mixed(list,Math.floor(slot/n)*7919+17).slice((slot%n)*size,(slot%n+1)*size);
+}
+async function ytSongs(q,max,lang){
+  const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&regionCode=IN&maxResults="+max+"&q="+encodeURIComponent(q)+"&key="+YTK),j=await r.json();
+  if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
+  const txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent;
+  return j.items.filter(v=>!/\bold\b|90s|jukebox|mashup|non.?stop|lofi|#shorts|status|telugu|tamil|kannada|malayalam|bhojpuri/i.test(v.snippet.title)).map(v=>{
+    const [name,by]=ytClean(txt(v.snippet.title),txt(v.snippet.channelTitle)),t=v.snippet.thumbnails;
+    return{id:v.id.videoId,name,by,lang:langOf(by+" "+name,lang),img:t.default.url,big:(t.medium||t.default).url}});
+}
+const uniq=l=>{const s=new Set();return l.filter(x=>!s.has(x.id)&&s.add(x.id))};
+async function loadPool(){
+  let old=null;try{old=JSON.parse(localStorage.getItem("sur-pool1"))}catch(e){}
+  if(old&&Date.now()-old.at<864e5){trend.items=old.items;trend.at=old.at;return}
+  try{
+    const lists=await Promise.all([["Anuv Jain|Aditya Rikhari|Prateek Kuhad songs","indie"],["Vishal Mishra|Jasleen Royal|Mitraz songs","hindi"],["Karan Aujla|AP Dhillon|Diljit Dosanjh|Talwiinder punjabi songs","punjabi"],["Dhanda Nyoliwala|Masoom Sharma|Renuka Panwar haryanvi songs","haryanvi"],["trending hindi songs","hindi"]].map(([q,l])=>ytSongs(q,50,l)));
+    trend.items=uniq(lists.flat());trend.at=Date.now();
+    try{localStorage.setItem("sur-pool1",JSON.stringify({at:trend.at,items:trend.items}))}catch(e){}
+  }catch(e){if(!old)throw e;trend.items=old.items;trend.at=Date.now()-864e5+SLOT}
+}
+/* Suggested songs for you: learns from what the user plays */
+function noteTaste(id,title){
+  const m=data.yt[id]||data.found.find(y=>y.k==="y"&&y.id===id)||trend.items.find(x=>x.id===id)||(sugShown.find(x=>x.id===id))||{};
+  data.taste=[{id,name:m.name||title||"",by:m.by||""},...data.taste.filter(t=>t.id!==id)].slice(0,40);save();
+  if(trendDraw&&document.getElementById("trend"))setTimeout(trendDraw);
+}
+function taste(){
+  const plays=[...data.taste,...pick(data.recent).map(s=>({name:s.m.n+" "+(s.m.type||""),by:s.m.by})),...data.lists.Liked.filter(v=>v.startsWith("yt:")&&data.yt[v.slice(3)]).map(v=>data.yt[v.slice(3)])];
+  const known=[...new Set([...SINGERS,...data.singers])],artists={},langs={};
+  plays.forEach((p,i)=>{
+    const w=i<10?2:1,text=(p.name+" "+p.by).toLowerCase();
+    known.forEach(n=>{if(text.includes(n.toLowerCase()))artists[n]=(artists[n]||0)+w});
+    const l=langOf(text);langs[l]=(langs[l]||0)+w;
+  });
+  const top=o=>Object.keys(o).sort((a,b)=>o[b]-o[a]);
+  return{plays:plays.length,artists:top(artists).slice(0,2),lang:top(langs)[0]};
+}
+let sugShown=[],trendDraw=null;
+async function singerSongs(name){
+  const k="sur-sug:"+name;let old=null;try{old=JSON.parse(localStorage.getItem(k))}catch(e){}
+  if(old&&Date.now()-old.at<864e5)return old.items;
+  try{const items=await ytSongs(name+" songs",25);try{localStorage.setItem(k,JSON.stringify({at:Date.now(),items}))}catch(e){}return items}
+  catch(e){return old?old.items:[]}
+}
+function songCards(box,items){
+  const c=el("div","cards"),ids=items.map(x=>x.id);
+  items.forEach((x,i)=>{
+    const card=el("div","tcard"),b=el("button","card","",()=>{remember({k:"y",id:x.id,name:x.name,by:x.by,img:x.img});window.ytMini(x.id,x.name,ids.slice(i+1))}),img=new Image();
+    img.src=x.big;img.alt="";b.append(img,el("div","",x.name),el("small","",x.by));
+    const p=plus(x.name,()=>addTo("yt:"+x.id,{name:x.name,by:x.by,img:x.img}));p.classList.add("tplus");card.append(b,p);c.append(card);
+  });
+  box.replaceChildren(c);
+}
 function trendBox(){
-  const w=el("div"),body=el("div"),who=el("div","cards singers");w.id="trend";
+  const w=el("div"),body=el("div"),sug=el("div"),who=el("div","cards singers");w.id="trend";
   singerLogos(who);
   const head=el("div","shead");head.append(el("h2","","Your favourite singers"),el("button","chip",editing?"✓ Done":"✎ Edit",()=>{editing=!editing;render()}));
-  w.append(el("h2","","🔥 Trending in India"),body,head,who);
-  const show=()=>{
-    const c=el("div","cards"),ids=trend.items.map(x=>x.id);
-    trend.items.forEach((x,i)=>{
-      const card=el("div","tcard"),b=el("button","card","",()=>window.ytMini(x.id,x.name,ids.slice(i+1))),img=new Image();
-      img.src=x.big;img.alt="";b.append(img,el("div","",x.name),el("small","",x.by));
-      const p=plus(x.name,()=>addTo("yt:"+x.id,{name:x.name,by:x.by,img:x.img}));p.classList.add("tplus");card.append(b,p);c.append(card);
-    });
-    body.replaceChildren(c);
+  const th=el("h2","","Trending");th.id="trendhead";
+  w.append(el("h2","","Recommended"),sug,th,body,head,who);
+  let turn=0;
+  const draw=async()=>{
+    const mine=++turn;w.dataset.slot=slotNow();
+    songCards(body,window10(trend.items,PER));
+    const t=taste();
+    if(!t.plays){sug.replaceChildren(el("p","","Play a few songs and your recommendations will appear here."));return}
+    const own=(await Promise.all(t.artists.map(singerSongs))).flat();
+    if(mine!==turn)return;
+    const heardIds=new Set(data.taste.map(x=>x.id)),top=new Set(window10(trend.items,PER).map(x=>x.id));
+    const fresh=l=>uniq(l).filter(x=>!heardIds.has(x.id)&&!top.has(x.id));
+    const like=trend.items.filter(x=>x.lang===t.lang||t.artists.some(a=>x.by.includes(a)));
+    const a=window10(fresh(own),12);
+    sugShown=uniq([...a,...window10(fresh(like),PER-a.length)]);
+    songCards(sug,sugShown);
   };
   const load=async()=>{
     body.replaceChildren(el("p","","Loading…"));
     try{
-      if(!trend.busy)trend.busy=(async()=>{
-        let old=null;try{old=JSON.parse(localStorage.getItem("sur-trend4"))}catch(e){}
-        if(old&&Date.now()-old.at<864e5){trend.items=old.items;trend.at=Date.now();return}
-        const lists=await Promise.all(["Anuv Jain|Aditya Rikhari|Prateek Kuhad songs","Vishal Mishra|Jasleen Royal|Mitraz songs","Karan Aujla|AP Dhillon|Diljit Dosanjh|Talwiinder punjabi songs","Dhanda Nyoliwala|Masoom Sharma|Renuka Panwar haryanvi songs","famous indie hindi songs"].map(async q=>{
-          const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&regionCode=IN&maxResults=15&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();
-          if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
-          return j.items.filter(v=>!/\bold\b|90s|jukebox|mashup|non.?stop|lofi|#shorts|status|telugu|tamil|kannada|malayalam|bhojpuri/i.test(v.snippet.title)).slice(0,8)}));
-        const seen=new Set(),out=[],txt=v=>new DOMParser().parseFromString(v,"text/html").body.textContent;
-        for(let i=0;i<8;i++)for(const l of lists){const v=l[i];if(!v||seen.has(v.id.videoId))continue;seen.add(v.id.videoId);
-          const [name,by]=ytClean(txt(v.snippet.title),txt(v.snippet.channelTitle)),t=v.snippet.thumbnails;out.push({id:v.id.videoId,name,by,img:t.default.url,big:(t.medium||t.default).url})}
-        trend.items=out;trend.at=Date.now();
-        try{localStorage.setItem("sur-trend4",JSON.stringify({at:trend.at,items:out}))}catch(e){}
-      })().finally(()=>trend.busy=null);
-      await trend.busy;show();
+      if(!trend.busy)trend.busy=loadPool().finally(()=>trend.busy=null);
+      await trend.busy;trendDraw=draw;draw();
     }catch(e){body.replaceChildren(el("p","","Trending songs could not load. Check your internet."),el("button","chip","Try again",load))}
   };
-  if(trend.items.length&&Date.now()-trend.at<36e5)show();else load();
+  if(trend.items.length&&Date.now()-trend.at<864e5){trendDraw=draw;setTimeout(draw)}else load();
   return w;
 }
+// new set of songs every 10 minutes, even while the app stays open
+setInterval(()=>{const w=document.getElementById("trend");if(!w||!trendDraw||+w.dataset.slot===slotNow())return;
+  if(Date.now()-trend.at>=864e5)loadPool().then(trendDraw).catch(()=>{});else trendDraw()},15000);
 const userName=()=>{try{const n=localStorage.getItem("sur-name");return n?" "+n:""}catch(e){return""}};
 function home(app){
   const hr=new Date().getHours(),hero=el("div","hero"),x=el("div");
@@ -795,7 +855,7 @@ function settings(){
     item("Clear search history",data.found.length+" items",()=>{data.found=[];render();toast("Cleared")}),
     el("h3","","Library"),
     item("Add songs from phone","",addSongs,false),
-    item("Clear recently played",data.recent.length+" songs",()=>{data.recent=[];render();toast("Cleared")}),
+    item("Clear recently played",data.recent.length+" songs",()=>{data.recent=[];data.taste=[];render();toast("Cleared")}),
     item("Reset play counts","",()=>sheet("Reset all play counts?",[["Yes, reset",()=>{songs.forEach(x=>x.m.plays=0);save();render();toast("Play counts reset")}]]),false),
     el("h3","","Account"),
     item("Google login","",()=>window.ytLogin(),false),
@@ -817,7 +877,7 @@ function topBar(h,theme,timerBtn){
   const pill=(name,on,fn)=>{const b=el("button","pill",name,fn);b.setAttribute("aria-pressed",on);bar.append(b)};
   pill("All",!genre,()=>{genre=null;page=null;render();scrollTo(0,0)});
   pill("♥ Liked",false,()=>{genre=null;page=null;tab="Library";open="Liked";render();scrollTo(0,0)});
-  pill("🔥 Trending",false,()=>{genre=null;page=null;render();const t=$("#trend");if(t)scrollTo(0,t.offsetTop-70)});
+  pill("Trending",false,()=>{genre=null;page=null;render();const t=$("#trendhead");if(t)scrollTo(0,t.offsetTop-70)});
   genres.forEach(([n])=>pill(n,genre===n,()=>{genre=n;page=null;render();scrollTo(0,0)}));
   pill("▶ YouTube",false,()=>ytOpen());bar.insertBefore(bar.lastChild,bar.children[1]);
   // white / black background, right beside ＋
@@ -841,7 +901,26 @@ function toolBar(){
   h.addEventListener("click",e=>{if(!e.target.closest(".pill,.me"))return;tab="Home";open=null;cat=null;query="";
     document.body.classList.remove("relview");window.ytShrink();$("#full").hidden=true},true);
   return h}
+var navStack=[],navCur=null;
+// remember each screen so Back and swipe return to the previous one
+function navTrack(){
+  const s={tab,open,page,genre},same=(a,b)=>a&&a.tab===b.tab&&a.open===b.open&&a.page===b.page&&a.genre===b.genre;
+  if(!navCur){navCur=s;return}
+  if(same(navCur,s))return;
+  navCur.y=scrollY;
+  if(same(navStack[navStack.length-1],s))navStack.pop();else navStack.push(navCur);
+  if(navStack.length>30)navStack.shift();
+  navCur=s;
+}
+function goBack(){
+  if(tab==="Search"&&(cat||query)){cat=null;query="";render();return true}
+  const p=navStack[navStack.length-1];
+  if(p){({tab,open,page,genre}=p);render();scrollTo(0,p.y||0);return true}
+  if(page||genre||open||tab!=="Home"){page=genre=open=null;tab="Home";render();scrollTo(0,0);return true}
+  return false;
+}
 function render(){
+  navTrack();
   document.body.classList.toggle("lite",data.prefs.mode?data.prefs.mode==="Light":tab==="Search");const app=$("#app"),pos=$(".all")?.scrollTop||0;app.replaceChildren();
   const h=el("header"),z=el("button","ic","",sleep),c=el("button","ic","",nextTheme);
   c.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s7 7.200 7 11.500a7 7 0 0 1-14 0C5 10.200 12 3 12 3z"/><path fill="currentColor" d="M5 14.500h14a7 7 0 0 1-14 0z"/></svg>';
@@ -1138,7 +1217,7 @@ window.ytStop=()=>{const m=document.getElementById("ym");if(!m)return;m.remove()
 const size=small=>{const m=document.getElementById("ym");if(!m)return;m.classList.toggle("small",small);cls.toggle("ytbig",!pinned);cls.toggle("ytsmall",small)};
 const pin=()=>{if(!document.getElementById("ym"))return;pinned=true;size(true)};
 window.ytShrink=()=>{const m=document.getElementById("ym");if(!m)return false;if(m.classList.contains("small")){const had=cls.contains("relview");cls.remove("relview");return had}pin();return true};
-function mini(id,title,next){window.ytStop();endFade();decks.forEach(d=>d.pause());
+function mini(id,title,next){noteTaste(id,title);window.ytStop();endFade();decks.forEach(d=>d.pause());
 const m=document.createElement("div"),h=document.createElement("div"),t=document.createElement("span"),g=document.createElement("button"),x=document.createElement("button"),f=document.createElement("iframe");
 m.id="ym";h.className="yh";t.textContent=title||"YouTube";g.textContent="⤢";g.setAttribute("aria-label","Bigger or smaller video");
 g.onclick=()=>{if(m.classList.contains("small")){pinned=false;cls.add("relview");scrollTo(0,0);size(false)}else pin()};
@@ -1246,11 +1325,25 @@ addEventListener("popstate",()=>{
   else if(!q("full").hidden)q("full").hidden=true;
   else if(!q("yt").hidden)q("yt").hidden=true;
   else if(window.ytShrink()){}
-  else if(page||genre||open||cat||query||tab!=="Home"){genre=null;page=null;open=null;cat=null;query="";tab="Home";render();scrollTo(0,0)}
+  else if(goBack()){}
   else if(playing)toast("Song is playing. Use the Home button to leave.");
   else return history.back();
   guard();
 });
+// swipe from left to right goes to the previous screen
+let sx=null,sy=0;
+addEventListener("touchstart",e=>{
+  sx=null;
+  if(e.touches.length!==1||q("sheet").open||!q("full").hidden||!q("yt").hidden||!q("lg").hidden||e.target.closest("input,#mini,#ym,nav"))return;
+  for(let t=e.target;t&&t!==document.body;t=t.parentElement)if(t.scrollWidth>t.clientWidth+4&&t.scrollLeft>0&&/auto|scroll/.test(getComputedStyle(t).overflowX))return;
+  sx=e.touches[0].clientX;sy=e.touches[0].clientY;
+},{passive:true});
+addEventListener("touchend",e=>{
+  if(sx===null)return;
+  const dx=e.changedTouches[0].clientX-sx,dy=Math.abs(e.changedTouches[0].clientY-sy);sx=null;
+  if(dx>80&&dy<dx/2)goBack();
+},{passive:true});
+addEventListener("touchcancel",()=>{sx=null},{passive:true});
 // swipe up on the player (when nothing is left to scroll) also makes it small
 const f=q("full");let y=null;
 f.addEventListener("touchstart",e=>{y=e.touches.length===1&&!e.target.closest("input")&&f.scrollTop+f.clientHeight>=f.scrollHeight-2?e.touches[0].clientY:null},{passive:true});

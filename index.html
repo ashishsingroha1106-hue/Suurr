@@ -1331,8 +1331,8 @@ addEventListener("popstate",()=>{
   guard();
 });
 // swipe transitions: screen and account menu follow the finger
-const sh=q("sheet"),app=q("app"),T=.3,ease="cubic-bezier(.2,.8,.2,1)";
-const under=()=>[app,q("mini"),q("bar"),document.querySelector("body>nav")].filter(Boolean);
+const sh=q("sheet"),app=q("app"),ease="cubic-bezier(.22,.9,.28,1)";let T=.3;
+const under=()=>[app,document.querySelector("footer")].filter(Boolean);
 const inner=()=>(tab==="Search"&&(cat||query))||page||genre||open,TABS=["Home","Search","Library"];
 const isMake=()=>sh.open&&sh.dataset.make==="1";
 addEventListener("click",e=>{const b=e.target.closest("nav button");if(b&&b.textContent.trim()==="Create")sh.dataset.make="1"},true);
@@ -1344,8 +1344,10 @@ function snap(){
   const old={tab,open,page,genre,cat,query,y:scrollY,stack:navStack.slice(),cur:navCur&&{...navCur}};
   const top=document.createElement("div"),copy=app.cloneNode(true),cs=getComputedStyle(document.body);
   top.style.cssText="position:fixed;inset:0;overflow:hidden;z-index:4;background:var(--bg);color:var(--t)";
-  vars.forEach(v=>{const x=cs.getPropertyValue(v);if(x&&!/^--(p|sy)$/.test(v))top.style.setProperty(v,x)});
-  top.append(copy);document.body.append(top);top.scrollTop=old.y;
+  vars.forEach(v=>{const x=cs.getPropertyValue(v);if(x)top.style.setProperty(v,x)});
+  const q2="header,header *,.chip,.pill,.search,.act-btn,.ic",from=app.querySelectorAll(q2),to=copy.querySelectorAll(q2);
+  from.forEach((a,i)=>{const c=getComputedStyle(a);for(const k of ["backgroundColor","color","borderColor"])to[i].style[k]=c[k]});
+  top.style.willChange="translate";top.append(copy);document.body.append(top);top.scrollTop=old.y;
   return {old,top};
 }
 function startBack(){
@@ -1361,7 +1363,7 @@ function startTab(d){
   return {...g,kind:"tab",d,s:-d};
 }
 function startMake(opening){
-  if(opening){sh.dataset.make="1";newList()}
+  if(opening){sh.dataset.make="1";newList();const i=sh.querySelector("input");if(i){i.readOnly=true;i.blur();setTimeout(()=>{i.blur();i.readOnly=false},600)}}
   sh.style.animation="none";
   return {kind:"make",opening,s:-1};
 }
@@ -1393,7 +1395,8 @@ function paint(p,t){
   }
 }
 function finish(done){
-  const g=m,closing=g.opening===false;busy=true;paint(done!==closing?1:0,true);
+  const g=m,closing=g.opening===false,end=done!==closing?1:0;busy=true;cancelAnimationFrame(g.raf);
+  T=Math.max(.18,Math.min(.36,.18+.2*Math.abs(end-g.p)));paint(end,true);
   setTimeout(()=>{
     if(g.old){
       if(!done){const o=g.old;({tab,open,page,genre,cat,query}=o);navStack=o.stack;navCur=o.cur;render();scrollTo(0,o.y)}
@@ -1421,9 +1424,9 @@ const onMove=e=>{
   }
   e.preventDefault();
   const x=e.touches[0].clientX,W=m.kind==="menu"?sh.offsetWidth:innerWidth;
-  m.v=m.s*(x-m.last)/Math.max(1,e.timeStamp-m.time);m.last=x;m.time=e.timeStamp;
+  m.v=.6*m.s*(x-m.last)/Math.max(1,e.timeStamp-m.time)+.4*m.v;m.last=x;m.time=e.timeStamp;
   m.p=Math.min(1,Math.max(0,m.base+m.s*(x-m.x)/W));
-  paint(m.p);
+  if(!m.raf)m.raf=requestAnimationFrame(()=>{if(m&&!busy){m.raf=0;paint(m.p)}});
 };
 const release=cancel=>{
   sx=null;if(!m||busy)return;
@@ -1472,7 +1475,7 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 #sheet .meav{flex:none;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--me,#e8a598);color:#111;font-size:30px;font-weight:800}
 #sheet.profile .meav{width:96px;height:96px;font-size:44px}
 </style>
-<style>html{overflow-x:clip}#sheet.drawer[open]{animation:drin .3s cubic-bezier(.2,.8,.2,1)}@keyframes drin{from{translate:-100% 0}}</style>
+<style>body{overflow-x:clip}footer{z-index:6!important}html,body{touch-action:pan-y pinch-zoom}html{overflow-x:clip}#sheet.drawer[open]{animation:drin .3s cubic-bezier(.2,.8,.2,1)}@keyframes drin{from{translate:-100% 0}}</style>
 <script>document.getElementById("sheet").addEventListener("close",e=>{e.target.style.animation=""})</script>
 <style>#ym:not(.small) .sl{top:0;height:max(220px,min(56.25vw,270px))}</style>
 </body></html>

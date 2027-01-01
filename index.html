@@ -1247,7 +1247,7 @@ const tell=o=>f.contentWindow&&f.contentWindow.postMessage(JSON.stringify(o),"*"
 f.addEventListener("load",()=>tell({event:"listening"}));
 const heard=e=>{if(!m.isConnected)return removeEventListener("message",heard);if(e.source!==f.contentWindow)return;try{const d=JSON.parse(e.data);if(d.info&&d.info.playerState!==undefined)state=d.info.playerState}catch(x){}};
 addEventListener("message",heard);
-[h,sl].forEach(z=>{
+[].forEach(z=>{
 z.addEventListener("pointerdown",e=>{if(m.classList.contains("small")||e.target.closest("button"))return;sw={y:e.clientY,d:0};z.setPointerCapture(e.pointerId)});
 z.addEventListener("pointermove",e=>{if(!sw)return;sw.d=Math.max(0,e.clientY-sw.y);const k=Math.min(1,sw.d/300);m.style.transition="none";m.style.transformOrigin="100% 0";m.style.transform="translate("+(-10*k)+"px,"+sw.d+"px) scale("+(1-.45*k)+")"});
 z.addEventListener("pointerup",e=>{if(!sw)return;const d=sw.d,tap=Math.abs(e.clientY-sw.y)<8;reset();
@@ -1330,114 +1330,6 @@ addEventListener("popstate",()=>{
   else return history.back();
   guard();
 });
-// swipe transitions: screen and account menu follow the finger
-const sh=q("sheet"),app=q("app"),ease="cubic-bezier(.22,.9,.28,1)";let T=.3;
-const under=()=>[app,document.querySelector("footer")].filter(Boolean);
-const inner=()=>(tab==="Search"&&(cat||query))||page||genre||open,TABS=["Home","Search","Library"];
-const isMake=()=>sh.open&&sh.dataset.make==="1";
-addEventListener("click",e=>{const b=e.target.closest("nav button");if(b&&b.textContent.trim()==="Create")sh.dataset.make="1"},true);
-sh.addEventListener("close",()=>delete sh.dataset.make);
-const vars=[...new Set([...document.querySelectorAll("style")].flatMap(x=>x.textContent.match(/--[\w-]+(?=\s*:)/g)||[]))];
-let m=null,busy=false;
-const move=(els,v,t)=>els.forEach(e=>{e.style.transition=t?`translate ${T}s ${ease},opacity ${T}s`:"none";e.style.translate=v});
-function snap(){
-  const old={tab,open,page,genre,cat,query,y:scrollY,stack:navStack.slice(),cur:navCur&&{...navCur}};
-  const top=document.createElement("div"),copy=app.cloneNode(true),cs=getComputedStyle(document.body);
-  top.style.cssText="position:fixed;inset:0;overflow:hidden;z-index:4;background:var(--bg);color:var(--t)";
-  vars.forEach(v=>{const x=cs.getPropertyValue(v);if(x)top.style.setProperty(v,x)});
-  const q2="header,header *,.chip,.pill,.search,.act-btn,.ic",from=app.querySelectorAll(q2),to=copy.querySelectorAll(q2);
-  from.forEach((a,i)=>{const c=getComputedStyle(a);for(const k of ["backgroundColor","color","borderColor"])to[i].style[k]=c[k]});
-  top.style.willChange="translate";top.append(copy);document.body.append(top);top.scrollTop=old.y;
-  return {old,top};
-}
-function startBack(){
-  const g=snap(),dim=document.createElement("div");
-  g.top.style.boxShadow="-8px 0 24px #0008";
-  dim.style.cssText="position:fixed;inset:0;z-index:3;background:#000;opacity:.5;pointer-events:none";document.body.append(dim);
-  goBack();
-  return {...g,kind:"back",dim,s:1};
-}
-function startTab(d){
-  const g=snap();
-  tab=TABS[TABS.indexOf(tab)+d];open=page=genre=cat=null;query="";render();scrollTo(0,0);
-  return {...g,kind:"tab",d,s:-d};
-}
-function startMake(opening){
-  if(opening){sh.dataset.make="1";newList();const i=sh.querySelector("input");if(i){i.readOnly=true;i.blur();setTimeout(()=>{i.blur();i.readOnly=false},600)}}
-  sh.style.animation="none";
-  return {kind:"make",opening,s:-1};
-}
-function pick2(right){
-  if(isMake())return right?startMake(false):null;
-  if(sh.open)return right?null:startMenu(false);
-  if(inner())return right?startBack():null;
-  const i=TABS.indexOf(tab);
-  if(right)return i>0?startTab(-1):startMenu(true);
-  return i<TABS.length-1?startTab(1):startMake(true);
-}
-function startMenu(opening){
-  if(opening)account();
-  sh.style.animation="none";
-  return {kind:"menu",opening,s:1};
-}
-function paint(p,t){
-  const W=innerWidth;
-  if(m.kind==="back"){
-    move([m.top],`${p*W}px`,t);move([app],`${-28*(1-p)}% 0`,t);
-    m.dim.style.transition=t?`opacity ${T}s`:"none";m.dim.style.opacity=.5*(1-p);
-  }else if(m.kind==="tab"){
-    move([m.top],`${-m.d*p*W}px`,t);move([app],`${m.d*(1-p)*W}px`,t);
-  }else if(m.kind==="make"){
-    move([sh],`${(1-p)*W}px`,t);
-  }else{
-    const w=sh.offsetWidth;
-    move([sh],`${-(1-p)*w}px`,t);move(under(),`${p*w}px`,t);
-  }
-}
-function finish(done){
-  const g=m,closing=g.opening===false,end=done!==closing?1:0;busy=true;cancelAnimationFrame(g.raf);
-  T=Math.max(.18,Math.min(.36,.18+.2*Math.abs(end-g.p)));paint(end,true);
-  setTimeout(()=>{
-    if(g.old){
-      if(!done){const o=g.old;({tab,open,page,genre,cat,query}=o);navStack=o.stack;navCur=o.cur;render();scrollTo(0,o.y)}
-      g.top.remove();g.dim?.remove();
-    }else if(done!==g.opening)sh.close();
-    move([...under(),sh],"",false);m=null;busy=false;
-  },T*1000+30);
-}
-addEventListener("touchstart",e=>{
-  sx=null;
-  if(busy||e.touches.length!==1||!q("full").hidden||!q("yt").hidden||!q("lg").hidden||e.target.closest("input,#mini,#ym,nav"))return;
-  if(sh.open&&!sh.classList.contains("drawer")&&!isMake())return;
-  for(let t=e.target;t&&t!==document.body;t=t.parentElement)if(t.scrollWidth>t.clientWidth+4&&t.scrollLeft>0&&/auto|scroll/.test(getComputedStyle(t).overflowX))return;
-  sx=e.touches[0].clientX;sy=e.touches[0].clientY;
-  drop();held=e.target;held.addEventListener("touchmove",onMove,{passive:false});held.addEventListener("touchend",onEnd);held.addEventListener("touchcancel",onStop);
-},{passive:true});
-const onMove=e=>{
-  if(sx===null)return;
-  const dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
-  if(!m){
-    if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
-    if(Math.abs(dy)*1.5>Math.abs(dx)){sx=null;return}
-    m=pick2(dx>0);if(!m){sx=null;return}
-    m.x=e.touches[0].clientX;m.last=m.x;m.time=e.timeStamp;m.v=0;m.base=m.opening===false?1:0;m.p=m.base;
-  }
-  e.preventDefault();
-  const x=e.touches[0].clientX,W=m.kind==="menu"?sh.offsetWidth:innerWidth;
-  m.v=.6*m.s*(x-m.last)/Math.max(1,e.timeStamp-m.time)+.4*m.v;m.last=x;m.time=e.timeStamp;
-  m.p=Math.min(1,Math.max(0,m.base+m.s*(x-m.x)/W));
-  if(!m.raf)m.raf=requestAnimationFrame(()=>{if(m&&!busy){m.raf=0;paint(m.p)}});
-};
-const release=cancel=>{
-  sx=null;if(!m||busy)return;
-  const closing=m.opening===false;
-  const far=closing?(m.v<-.4||(m.p<.6&&m.v<.4)):(m.v>.4||(m.p>.4&&m.v>-.4));
-  finish(!cancel&&far);
-};
-let held=null;
-const drop=()=>{if(!held)return;held.removeEventListener("touchmove",onMove);held.removeEventListener("touchend",onEnd);held.removeEventListener("touchcancel",onStop);held=null};
-const onEnd=()=>{drop();release(false)},onStop=()=>{drop();release(true)};
-let sx=null,sy=0;
 // swipe up on the player (when nothing is left to scroll) also makes it small
 const f=q("full");let y=null;
 f.addEventListener("touchstart",e=>{y=e.touches.length===1&&!e.target.closest("input")&&f.scrollTop+f.clientHeight>=f.scrollHeight-2?e.touches[0].clientY:null},{passive:true});
@@ -1477,5 +1369,47 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 </style>
 <style>body{overflow-x:clip}footer{z-index:6!important}html,body{touch-action:pan-y pinch-zoom}html{overflow-x:clip}#sheet.drawer[open]{animation:drin .3s cubic-bezier(.2,.8,.2,1)}@keyframes drin{from{translate:-100% 0}}</style>
 <script>document.getElementById("sheet").addEventListener("close",e=>{e.target.style.animation=""})</script>
-<style>#ym:not(.small) .sl{top:0;height:max(220px,min(56.25vw,270px))}</style>
+<style>#ym .sl{display:none}#ym:not(.small) .yh{touch-action:auto;cursor:auto}</style>
+<script>
+// scrolling down under the big video makes it small
+addEventListener("scroll",()=>{const m=document.getElementById("ym");if(!m||m.classList.contains("small")||document.fullscreenElement||scrollY<40)return;window.ytShrink();scrollTo(0,0)},{passive:true});
+</script>
+<style>#ygear{position:absolute;top:0;right:3px;width:46px;height:46px;min-height:46px;margin:0;box-sizing:border-box;padding:11px;border:0;border-radius:50%;background:#111;color:#fff;z-index:3}#ym.small #ygear{display:none}
+#ysm{position:fixed;inset:0;z-index:20;background:#0007;display:flex;align-items:flex-end;justify-content:center}
+#ysm .box{width:min(100% - 16px,460px);margin-bottom:calc(8px + env(safe-area-inset-bottom));background:#fff;color:#111;border-radius:20px;padding:10px 14px 18px;text-align:center}
+#ysm .box::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:#ddd;margin:0 auto 10px}
+#ysm button{border:0;background:#f2f2f2;color:#111;border-radius:24px;min-height:44px;font:inherit}
+#ysm .it{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;padding:0 8px;min-height:54px}
+#ysm .ln{display:flex;align-items:center;gap:12px;margin:6px 0 18px}#ysm .ln button{width:46px;flex:none;font-size:26px}#ysm input{flex:1;min-width:0;accent-color:#111}
+#ysm .pre{display:flex;gap:8px}#ysm .pre button{flex:1}</style>
+<script>
+// own settings button on the big video: YouTube's menu cannot be resized from outside
+(()=>{let rate=1,frame=null;
+const mk=(t,c,x,fn)=>{const e=document.createElement(t);e.className=c||"";e.textContent=x||"";if(fn)e.onclick=fn;return e};
+const shut=()=>document.getElementById("ysm")?.remove();
+const send=()=>frame&&frame.contentWindow&&frame.contentWindow.postMessage(JSON.stringify({event:"command",func:"setPlaybackRate",args:[rate]}),"*");
+function open(){
+  shut();const w=mk("div"),box=mk("div","box");w.id="ysm";w.onclick=e=>{if(e.target===w)shut()};w.append(box);document.body.append(w);
+  const item=(a,b,fn)=>{const x=mk("button","it","",fn);x.append(mk("span","",a),mk("span","",b+"  ›"));box.append(x)};
+  item("Quality","YouTube",()=>{shut();const g=document.getElementById("ygear");if(g){g.hidden=true;setTimeout(()=>g.hidden=false,10000)}toast("Ab video ke gear se quality chuno")});
+  item("Playback speed",rate.toFixed(2)+"x",()=>speed(box));
+}
+function speed(box){
+  box.replaceChildren();const v=mk("b"),r=mk("input"),ln=mk("div","ln"),pre=mk("div","pre");
+  r.type="range";r.min=.25;r.max=2;r.step=.25;r.setAttribute("aria-label","Playback speed");
+  const set=n=>{rate=Math.min(2,Math.max(.25,n));r.value=rate;v.textContent=rate.toFixed(2)+"x";send()};
+  r.oninput=()=>set(+r.value);
+  ln.append(mk("button","","−",()=>set(rate-.25)),r,mk("button","","+",()=>set(rate+.25)));
+  [1,1.25,1.5,2].forEach(n=>pre.append(mk("button","",n===1?"Normal":n+"x",()=>set(n))));
+  box.append(v,ln,pre);set(rate);
+}
+// add the gear whenever a new video appears
+new MutationObserver(()=>{const m=document.getElementById("ym");if(!m){frame=null;shut();return}
+  const f=m.querySelector("iframe");if(!f||f===frame)return;frame=f;rate=1;
+  const g=mk("button","","",open);g.id="ygear";g.setAttribute("aria-label","Video settings");
+  g.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
+  m.append(g);
+}).observe(document.body,{childList:true});
+})();
+</script>
 </body></html>

@@ -1283,7 +1283,7 @@ for(const it of items){const vid=it.id.videoId,txt=v=>new DOMParser().parseFromS
 const r=el("button","yr","",()=>{remember({k:"y",id:vid,name,by:who,img});mini(vid,name)}),im=new Image(),t=el("span","",name);im.src=img;im.alt="";t.append(el("small","",who));r.append(im,t);
 const line=el("div","row");line.append(r,plus(name,()=>addTo("yt:"+vid,{name,by:who,img})));box.append(line)}}
 window.ytMini=mini;
-addEventListener("scroll",()=>{if(pinned||!cls.contains("relview"))return;if(scrollY>60)size(true);else if(scrollY<10)size(false)},{passive:true});
+
 window.ytSuggest=async(box,q)=>{const d=el("div");d.append(el("h2","","Suggested from YouTube"),el("p","","Loading…"));box.append(d);
 let items=relSaved["q:"+q];
 if(!items)try{const r=await fetch("https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=20&q="+encodeURIComponent(q)+"&key=AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8"),j=await r.json();if(!r.ok)throw 0;items=relSaved["q:"+q]=j.items}

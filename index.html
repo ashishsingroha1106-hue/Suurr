@@ -1330,20 +1330,77 @@ addEventListener("popstate",()=>{
   else return history.back();
   guard();
 });
-// swipe from left to right goes to the previous screen
-let sx=null,sy=0;
+// swipe transitions: screen and account menu follow the finger
+const sh=q("sheet"),app=q("app"),T=.3,ease="cubic-bezier(.2,.8,.2,1)";
+const under=()=>[app,q("mini"),q("bar"),document.querySelector("body>nav")].filter(Boolean);
+const canBack=()=>(tab==="Search"&&(cat||query))||navStack.length||page||genre||open||tab!=="Home";
+let m=null,busy=false;
+const move=(els,v,t)=>els.forEach(e=>{e.style.transition=t?`translate ${T}s ${ease},opacity ${T}s`:"none";e.style.translate=v});
+function startBack(){
+  const old={tab,open,page,genre,cat,query,y:scrollY,stack:navStack.slice(),cur:navCur&&{...navCur}};
+  const top=document.createElement("div"),copy=app.cloneNode(true),dim=document.createElement("div");
+  top.style.cssText="position:fixed;inset:0;overflow:hidden;z-index:4;background:var(--bg);box-shadow:-8px 0 24px #0008";
+  top.append(copy);document.body.append(top);top.scrollTop=old.y;
+  dim.style.cssText="position:fixed;inset:0;z-index:3;background:#000;opacity:.5;pointer-events:none";document.body.append(dim);
+  goBack();
+  return {kind:"back",old,top,dim};
+}
+function startMenu(opening){
+  if(opening)account();
+  sh.style.animation="none";
+  return {kind:"menu",opening};
+}
+function paint(p,t){
+  const W=innerWidth;
+  if(m.kind==="back"){
+    move([m.top],`${p*W}px`,t);move([app],`${-28*(1-p)}% 0`,t);
+    m.dim.style.transition=t?`opacity ${T}s`:"none";m.dim.style.opacity=.5*(1-p);
+  }else{
+    const w=sh.offsetWidth;
+    move([sh],`${-(1-p)*w}px`,t);move(under(),`${p*w}px`,t);
+  }
+}
+function finish(done){
+  const g=m;busy=true;paint(done?(g.kind==="menu"&&!g.opening?0:1):(g.kind==="menu"&&!g.opening?1:0),true);
+  setTimeout(()=>{
+    if(g.kind==="back"){
+      if(!done){const o=g.old;({tab,open,page,genre,cat,query}=o);navStack=o.stack;navCur=o.cur;render();scrollTo(0,o.y)}
+      g.top.remove();g.dim.remove();
+    }else if(done!==g.opening)sh.close();
+    move([...under(),sh],"",false);m=null;busy=false;
+  },T*1000+30);
+}
 addEventListener("touchstart",e=>{
   sx=null;
-  if(e.touches.length!==1||q("sheet").open||!q("full").hidden||!q("yt").hidden||!q("lg").hidden||e.target.closest("input,#mini,#ym,nav"))return;
+  if(busy||e.touches.length!==1||!q("full").hidden||!q("yt").hidden||!q("lg").hidden||e.target.closest("input,#mini,#ym,nav"))return;
+  if(sh.open&&!sh.classList.contains("drawer"))return;
   for(let t=e.target;t&&t!==document.body;t=t.parentElement)if(t.scrollWidth>t.clientWidth+4&&t.scrollLeft>0&&/auto|scroll/.test(getComputedStyle(t).overflowX))return;
   sx=e.touches[0].clientX;sy=e.touches[0].clientY;
 },{passive:true});
-addEventListener("touchend",e=>{
+addEventListener("touchmove",e=>{
   if(sx===null)return;
-  const dx=e.changedTouches[0].clientX-sx,dy=Math.abs(e.changedTouches[0].clientY-sy);sx=null;
-  if(dx>80&&dy<dx/2)goBack();
-},{passive:true});
-addEventListener("touchcancel",()=>{sx=null},{passive:true});
+  const dx=e.touches[0].clientX-sx,dy=e.touches[0].clientY-sy;
+  if(!m){
+    if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+    if(Math.abs(dy)*1.5>Math.abs(dx)||(sh.open?dx>0:dx<0)){sx=null;return}
+    m=sh.open?startMenu(false):canBack()?startBack():startMenu(true);
+    m.x=e.touches[0].clientX;m.last=m.x;m.time=e.timeStamp;m.v=0;m.p=m.kind==="menu"&&!m.opening?1:0;
+  }
+  e.preventDefault();
+  const x=e.touches[0].clientX,W=m.kind==="back"?innerWidth:sh.offsetWidth;
+  m.v=(x-m.last)/Math.max(1,e.timeStamp-m.time);m.last=x;m.time=e.timeStamp;
+  m.p=Math.min(1,Math.max(0,(m.kind==="menu"&&!m.opening?1:0)+(x-m.x)/W));
+  paint(m.p);
+},{passive:false});
+const release=cancel=>{
+  sx=null;if(!m||busy)return;
+  const closing=m.kind==="menu"&&!m.opening;
+  const far=closing?(m.v<-.4||(m.p<.6&&m.v<.4)):(m.v>.4||(m.p>.4&&m.v>-.4));
+  finish(!cancel&&far);
+};
+addEventListener("touchend",()=>release(false),{passive:true});
+addEventListener("touchcancel",()=>release(true),{passive:true});
+let sx=null,sy=0;
 // swipe up on the player (when nothing is left to scroll) also makes it small
 const f=q("full");let y=null;
 f.addEventListener("touchstart",e=>{y=e.touches.length===1&&!e.target.closest("input")&&f.scrollTop+f.clientHeight>=f.scrollHeight-2?e.touches[0].clientY:null},{passive:true});
@@ -1381,4 +1438,6 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 #sheet .meav{flex:none;width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--me,#e8a598);color:#111;font-size:30px;font-weight:800}
 #sheet.profile .meav{width:96px;height:96px;font-size:44px}
 </style>
+<style>html{overflow-x:clip}#sheet.drawer[open]{animation:drin .3s cubic-bezier(.2,.8,.2,1)}@keyframes drin{from{translate:-100% 0}}</style>
+<script>document.getElementById("sheet").addEventListener("close",e=>{e.target.style.animation=""})</script>
 </body></html>

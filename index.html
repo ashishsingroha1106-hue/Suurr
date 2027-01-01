@@ -56,7 +56,7 @@ nav .sel:first-child svg{fill:#fff;stroke-width:2}
 #sheet{width:min(440px,94vw);max-height:75vh;margin:auto auto 12px;background:var(--s);color:var(--t);border:1px solid var(--l);border-radius:24px;padding:18px}
 #sheet::backdrop{background:#000a}
 .opt{display:block;width:100%;text-align:left;padding:11px 4px;border-bottom:1px solid var(--l)}
-#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;background:var(--t);color:#241017;padding:8px 18px;border-radius:30px;width:max-content;max-width:90vw}
+#toast{position:fixed;bottom:calc(6px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:9;background:var(--t);color:#241017;padding:8px 18px;border-radius:30px;width:max-content;max-width:90vw}
 #toast:empty{display:none}
 header .ic svg{width:24px;height:24px;vertical-align:middle}
 #viz{display:block;width:100%;height:40px}
@@ -1374,42 +1374,18 @@ $("#rp").textContent=["Repeat off","Repeat all","Repeat one"][repeat];$("#rp").c
 // scrolling down under the big video makes it small
 addEventListener("scroll",()=>{const m=document.getElementById("ym");if(!m||m.classList.contains("small")||document.fullscreenElement||scrollY<40)return;window.ytShrink();scrollTo(0,0)},{passive:true});
 </script>
-<style>#ygear{position:absolute;top:0;right:3px;width:46px;height:46px;min-height:46px;margin:0;box-sizing:border-box;padding:11px;border:0;border-radius:50%;background:#111;color:#fff;z-index:3}#ym.small #ygear{display:none}
-#ysm{position:fixed;inset:0;z-index:20;background:#0007;display:flex;align-items:flex-end;justify-content:center}
-#ysm .box{width:min(100% - 16px,460px);margin-bottom:calc(8px + env(safe-area-inset-bottom));background:#fff;color:#111;border-radius:20px;padding:10px 14px 18px;text-align:center}
-#ysm .box::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:#ddd;margin:0 auto 10px}
-#ysm button{border:0;background:#f2f2f2;color:#111;border-radius:24px;min-height:44px;font:inherit}
-#ysm .it{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;padding:0 8px;min-height:54px}
-#ysm .ln{display:flex;align-items:center;gap:12px;margin:6px 0 18px}#ysm .ln button{width:46px;flex:none;font-size:26px}#ysm input{flex:1;min-width:0;accent-color:#111}
-#ysm .pre{display:flex;gap:8px}#ysm .pre button{flex:1}</style>
+
 <script>
-// own settings button on the big video: YouTube's menu cannot be resized from outside
-(()=>{let rate=1,frame=null;
-const mk=(t,c,x,fn)=>{const e=document.createElement(t);e.className=c||"";e.textContent=x||"";if(fn)e.onclick=fn;return e};
-const shut=()=>document.getElementById("ysm")?.remove();
-const send=()=>frame&&frame.contentWindow&&frame.contentWindow.postMessage(JSON.stringify({event:"command",func:"setPlaybackRate",args:[rate]}),"*");
-function open(){
-  shut();const w=mk("div"),box=mk("div","box");w.id="ysm";w.onclick=e=>{if(e.target===w)shut()};w.append(box);document.body.append(w);
-  const item=(a,b,fn)=>{const x=mk("button","it","",fn);x.append(mk("span","",a),mk("span","",b+"  ›"));box.append(x)};
-  item("Quality","YouTube",()=>{shut();const g=document.getElementById("ygear");if(g){g.hidden=true;setTimeout(()=>g.hidden=false,10000)}toast("Ab video ke gear se quality chuno")});
-  item("Playback speed",rate.toFixed(2)+"x",()=>speed(box));
-}
-function speed(box){
-  box.replaceChildren();const v=mk("b"),r=mk("input"),ln=mk("div","ln"),pre=mk("div","pre");
-  r.type="range";r.min=.25;r.max=2;r.step=.25;r.setAttribute("aria-label","Playback speed");
-  const set=n=>{rate=Math.min(2,Math.max(.25,n));r.value=rate;v.textContent=rate.toFixed(2)+"x";send()};
-  r.oninput=()=>set(+r.value);
-  ln.append(mk("button","","−",()=>set(rate-.25)),r,mk("button","","+",()=>set(rate+.25)));
-  [1,1.25,1.5,2].forEach(n=>pre.append(mk("button","",n===1?"Normal":n+"x",()=>set(n))));
-  box.append(v,ln,pre);set(rate);
-}
-// add the gear whenever a new video appears
-new MutationObserver(()=>{const m=document.getElementById("ym");if(!m){frame=null;shut();return}
-  const f=m.querySelector("iframe");if(!f||f===frame)return;frame=f;rate=1;
-  const g=mk("button","","",open);g.id="ygear";g.setAttribute("aria-label","Video settings");
-  g.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
-  m.append(g);
-}).observe(document.body,{childList:true});
-})();
+(()=>{const d=document.getElementById("sheet");let x,y,dx=0,mode=0,t0=0;
+const ease="transform .25s cubic-bezier(.2,.8,.2,1)";
+d.addEventListener("touchstart",e=>{mode=0;dx=0;if(!d.classList.contains("drawer")||e.touches.length>1)return;x=e.touches[0].clientX;y=e.touches[0].clientY;t0=Date.now();mode=1},{passive:true});
+d.addEventListener("touchmove",e=>{if(!mode)return;const mx=e.touches[0].clientX-x,my=e.touches[0].clientY-y;
+if(mode===1){if(Math.abs(mx)<10&&Math.abs(my)<10)return;if(mx>=0||Math.abs(my)>Math.abs(mx)){mode=0;return}mode=2;d.style.animation="none";d.style.transition="none"}
+e.preventDefault();dx=Math.min(mx,0);d.style.transform=`translateX(${dx}px)`},{passive:false});
+const end=cancel=>{if(mode!==2){mode=0;return}mode=0;
+const go=!cancel&&(-dx>d.offsetWidth*.3||(-dx>40&&Date.now()-t0<250));
+d.style.transition=ease;d.style.transform=go?"translateX(-100%)":"";
+if(go)setTimeout(()=>{d.close();d.style.transition=d.style.transform="";tab="Home";open=null;query="";render();scrollTo(0,0)},250)};
+d.addEventListener("touchend",()=>end(false));d.addEventListener("touchcancel",()=>end(true));})();
 </script>
 </body></html>

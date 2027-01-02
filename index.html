@@ -707,7 +707,7 @@ function ytCleanBase(title,channel){
 }
 /* Trending: one big pool is fetched once a day (saves YouTube quota), a new set is shown every 10 minutes */
 const SLOT=6e5,PER=24,YTK="AIzaSyDMpyM_E8fxdAPiHJZzuHZyyjkZHjXcIg8";
-const slotNow=()=>Math.floor(Date.now()/SLOT);
+let bump=0;const slotNow=()=>Math.floor(Date.now()/SLOT)+bump;
 const LANGS={punjabi:"Karan Aujla,AP Dhillon,Diljit Dosanjh,Talwiinder,Shubh,Sidhu Moose Wala,Guru Randhawa,B Praak,Yo Yo Honey Singh",haryanvi:"Dhanda Nyoliwala,Masoom Sharma,Renuka Panwar",indie:"Anuv Jain,Aditya Rikhari,Prateek Kuhad,Mitraz"};
 const langOf=(text,fallback)=>{const t=String(text).toLowerCase();for(const k in LANGS)if(t.includes(k)||LANGS[k].toLowerCase().split(",").some(n=>t.includes(n)))return k;return fallback||"hindi"};
 function mixed(list,seed){const a=list.slice();let s=seed%233280||1;for(let i=a.length-1;i>0;i--){s=(s*9301+49297)%233280;const j=Math.floor(s/233280*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -860,7 +860,7 @@ function settings(){
     item("Reset play counts","",()=>sheet("Reset all play counts?",[["Yes, reset",()=>{songs.forEach(x=>x.m.plays=0);save();render();toast("Play counts reset")}]]),false),
     el("h3","","Account"),
     item("Google login","",()=>window.ytLogin(),false),
-    el("small","","Sur version 25"),
+    el("small","","Sur version 1.0.1"),
     el("button","opt","Close",()=>d.close()));
   if(!d.open)d.showModal();
   d.scrollTop=keep;
@@ -1070,7 +1070,7 @@ function addBuiltin(){
     const m=data.meta[v];if(fresh)m.by=(INFO[f]||["Arijit Singh"])[0];if(m.type===undefined)m.type=(INFO[f]||[0,"Hindi"])[1];
   });
 }
-paint();render();toast("Sur version 25");
+paint();render();toast("Sur version 1.0.1");
 idb.then(db=>{const r=db.transaction("songs").objectStore("songs").getAll();r.onsuccess=()=>{
   addBuiltin();r.result.filter(f=>!songs.some(x=>x.v==="local:"+f.name)).forEach(addLocal);save();
   const s=data.last&&find(data.last.v);
@@ -1144,7 +1144,7 @@ g("ytgo").onclick=go;g("ytq").onkeydown=e=>{if(e.key==="Enter")go()};})();
 <button id="lgb" class="lgp"><img src="google.png" alt="" width="24" height="24" style="vertical-align:middle;margin-right:10px" onerror="this.remove()">Continue with Google</button>
 <button id="lga">Log in with another account</button>
 <button id="lgs">Guest account</button>
-<p id="lgm" role="status"></p><small style="color:#999">Version 17</small></div>
+<p id="lgm" role="status"></p><small style="color:#999">Version 1.0.1</small></div>
 <style>#lg{position:fixed;inset:0;z-index:50;box-sizing:border-box;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:24px 24px calc(28px + env(safe-area-inset-bottom));background:#fcfcfc;color:#111;text-align:center}
 #lg[hidden]{display:none}
 .lgh{margin:auto 0;padding:24px 0}.lgh h2{font-size:40px;margin:20px 0 0}
@@ -1391,5 +1391,16 @@ const go=!cancel&&(-dx>d.offsetWidth*.3||(-dx>40&&Date.now()-t0<250));
 d.style.transition=ease;d.style.transform=go?"translateX(-100%)":"";
 if(go)setTimeout(()=>{d.close();d.style.transition=d.style.transform="";tab="Home";open=null;query="";render();scrollTo(0,0)},250)};
 d.addEventListener("touchend",()=>end(false));d.addEventListener("touchcancel",()=>end(true));})();
+</script>
+<style>html,body{overscroll-behavior-y:contain}</style>
+<script>
+(()=>{let y=null,x=0,dy=0;
+const atTop=t=>{for(let e=t;e&&e.nodeType===1;e=e.parentElement)if(e.scrollTop>0)return false;return scrollY<=0};
+addEventListener("touchstart",e=>{const t=e.target;y=e.touches.length===1&&atTop(t)&&!t.closest("#full,#sheet,#ym,input")?e.touches[0].clientY:null;x=e.touches[0].clientX;dy=0},{passive:true});
+addEventListener("touchmove",e=>{if(y===null)return;const p=e.touches[0];dy=p.clientY-y;if(Math.abs(p.clientX-x)>Math.abs(dy))y=null},{passive:true});
+addEventListener("touchcancel",()=>y=null);
+addEventListener("touchend",()=>{if(y===null||dy<110){y=null;return}y=null;
+bump++;if(trendDraw&&document.getElementById("trend"))trendDraw()});
+})();
 </script>
 </body></html>
